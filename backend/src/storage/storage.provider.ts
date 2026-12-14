@@ -13,13 +13,28 @@ export interface StorageProvider {
   delete(storedName: string): Promise<void>
 }
 
+/** True on Vercel / AWS Lambda where the deployment root is read-only. */
+function isServerlessFs() {
+  return Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME)
+}
+
+/**
+ * Resolves UPLOAD_DIR to a writable absolute path.
+ * On Vercel/Lambda only `/tmp` is writable, so relative dirs map under `/tmp`.
+ */
+export function resolveUploadDir(uploadDir: string) {
+  if (path.isAbsolute(uploadDir)) return uploadDir
+  const relative = uploadDir.replace(/^\.\//, '')
+  if (isServerlessFs()) return path.join('/tmp', relative)
+  return path.resolve(process.cwd(), uploadDir)
+}
+
 export class LocalStorageProvider implements StorageProvider {
   readonly driver = 'local'
+  private readonly dir: string
 
-  constructor(private readonly uploadDir: string) {}
-
-  private get dir() {
-    return path.resolve(process.cwd(), this.uploadDir)
+  constructor(uploadDir: string) {
+    this.dir = resolveUploadDir(uploadDir)
   }
 
   private resolve(storedName: string) {
