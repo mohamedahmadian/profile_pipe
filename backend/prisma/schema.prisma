@@ -1,0 +1,630 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  email        String   @unique
+  fullName     String
+  phone        String?
+  passwordHash String
+  avatarFileId String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  roles         UserRole[]
+  files         FileRecord[]
+  auditLogs     AuditLog[]
+  smsLogs       SmsLog[]
+  priceEntries  PriceEntry[]
+  customer      Customer?
+  createdOrders Order[]      @relation("OrderCreatedBy")
+  resetCodes    PasswordResetCode[]
+}
+
+/// One-time SMS code used by "forgot password". Only a hash of the code is stored.
+model PasswordResetCode {
+  id        String    @id @default(cuid())
+  userId    String
+  codeHash  String
+  expiresAt DateTime
+  /// Wrong attempts so far; the code is dead after the limit.
+  attempts  Int       @default(0)
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+/// One-time SMS code that confirms a mobile number during customer self-registration. Only a hash is stored.
+model RegistrationCode {
+  id        String   @id @default(cuid())
+  phone     String
+  codeHash  String
+  expiresAt DateTime
+  /// Wrong attempts so far; the code is dead after the limit.
+  attempts  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([phone, createdAt])
+}
+
+model Role {
+  id           String   @id @default(cuid())
+  name         String   @unique
+  title        String
+  description  String?
+  /// System roles cannot be deleted.
+  isSystem     Boolean  @default(false)
+  /// Super-admin roles implicitly hold every permission (including ones added later).
+  isSuperAdmin Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  users       UserRole[]
+  permissions RolePermission[]
+}
+
+model UserRole {
+  userId String
+  roleId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@index([roleId])
+}
+
+/// Sidebar menu item. `section` is the category shown in the sidebar.
+/// A menu is visible when the user holds its `permission` (menus without a permission are visible to everyone).
+model Menu {
+  id           String      @id @default(cuid())
+  key          String      @unique
+  title        String
+  icon         String      @default("Circle")
+  path         String
+  section      String
+  order        Int         @default(0)
+  isActive     Boolean     @default(true)
+  permissionId String?
+  permission   Permission? @relation(fields: [permissionId], references: [id], onDelete: SetNull)
+
+  @@index([permissionId])
+}
+
+/// The single source of truth for access control. `key` is what route handlers (@Permission) and the UI check.
+/// `method` / `path` are informational only (the API route the permission protects, when there is one).
+model Permission {
+  id     String  @id @default(cuid())
+  key    String  @unique
+  method String?
+  path   String?
+  title  String
+  group  String
+
+  roles RolePermission[]
+  menus Menu[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+}
+
+model Setting {
+  key   String @id
+  value String
+}
+
+model FileRecord {
+  id           String   @id @default(cuid())
+  originalName String
+  storedName   String   @unique
+  mimeType     String
+  size         Int
+  driver       String   @default("local")
+  uploadedById String?
+  createdAt    DateTime @default(now())
+
+  uploadedBy User? @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+}
+
+/// Immutable record of user operations. "username" is a snapshot so entries survive user deletion.
+model AuditLog {
+  id           String   @id @default(cuid())
+  userId       String?
+  username     String?
+  action       String
+  title        String
+  summary      String?
+  entity       String?
+  entityId     String?
+  method       String
+  path         String
+  statusCode   Int
+  success      Boolean
+  errorMessage String?
+  ip           String?
+  userAgent    String?
+  details      Json?
+  createdAt    DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([userId])
+  @@index([action])
+}
+
+model Country {
+  id        String     @id @default(cuid())
+  name      String     @unique
+  nameEn    String?
+  code      String     @unique
+  phoneCode String?
+  isActive  Boolean    @default(true)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  provinces Province[]
+}
+
+model Province {
+  id        String   @id @default(cuid())
+  countryId String
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  country   Country  @relation(fields: [countryId], references: [id], onDelete: Restrict)
+  cities    City[]
+
+  @@unique([countryId, name])
+}
+
+model City {
+  id         String   @id @default(cuid())
+  provinceId String
+  name       String
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  province   Province @relation(fields: [provinceId], references: [id], onDelete: Restrict)
+
+  @@unique([provinceId, name])
+}
+
+model SmsLog {
+  id                String   @id @default(cuid())
+  userId            String?
+  username          String?
+  recipient         String
+  message           String
+  status            String
+  provider          String
+  sender            String?
+  source            String
+  providerMessageId String?
+  errorMessage      String?
+  createdAt         DateTime @default(now())
+  user              User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([status])
+  @@index([userId])
+}
+
+enum CustomerType {
+  REAL
+  LEGAL
+}
+
+enum PriceScope {
+  GROUP
+  PRODUCT
+}
+
+/// Product category. A group price applies to every product of the group unless the product has its own price.
+model ProductGroup {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  /// Picture of the group (FileRecord id); shown for products that have no picture of their own.
+  imageFileId String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  products Product[]
+  prices   PriceEntry[]
+}
+
+/// Sold in bundles ("بسته"); the price is per kilogram and `bundleWeightKg` is the approximate weight of one bundle.
+model Product {
+  id              String   @id @default(cuid())
+  groupId         String
+  name            String   @unique
+  code            String?  @unique
+  dimensions      String?
+  thicknessMm     Decimal? @db.Decimal(8, 2)
+  lengthM         Decimal? @db.Decimal(8, 2)
+  /// Approximate weight of one piece ("شاخه").
+  pieceWeightKg   Decimal? @db.Decimal(12, 3)
+  piecesPerBundle Int?
+  bundleWeightKg  Decimal? @db.Decimal(12, 3)
+  /// Main picture ("logo") of the product (FileRecord id).
+  logoFileId      String?
+  /// Extra pictures showing other details of the product (FileRecord ids, in display order).
+  imageFileIds    String[] @default([])
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  group      ProductGroup @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  prices     PriceEntry[]
+  orderItems OrderItem[]
+
+  @@index([groupId])
+}
+
+/// Append-only price history. The effective price of a product is its latest product entry (when it has a price),
+/// otherwise the latest entry of its group. A product entry with a null price clears the product-specific price.
+model PriceEntry {
+  id          String     @id @default(cuid())
+  scope       PriceScope
+  groupId     String?
+  productId   String?
+  /// Rial per kilogram; null only for a "back to the group price" product entry.
+  pricePerKg  Int?
+  effectiveAt DateTime   @default(now())
+  createdById String?
+
+  group     ProductGroup? @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  product   Product?      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdBy User?         @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([scope, groupId, effectiveAt])
+  @@index([scope, productId, effectiveAt])
+}
+
+/// Buyer (individual or company). `userId` links the buyer's login account for the customer panel.
+model Customer {
+  id           String       @id @default(cuid())
+  type         CustomerType
+  name         String
+  /// National code (individual) or national ID (company).
+  nationalId   String?      @unique
+  economicCode String?
+  postalCode   String?
+  /// Mobile number; order SMS notifications are sent here.
+  phone        String
+  address      String?
+  notes        String?
+  isActive     Boolean      @default(true)
+  userId       String?      @unique
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  user    User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  orders  Order[]
+  drivers Driver[]
+  ledger  LedgerEntry[]
+
+  @@index([name])
+}
+
+// ============================================================ Sales orders (remittance flow)
+
+enum OrderStatus {
+  AWAITING_PAYMENT
+  PAYMENT_REVIEW
+  REMITTANCE_ISSUED
+  LOADING
+  AWAITING_SETTLEMENT
+  EXIT_ALLOWED
+  COMPLETED
+  CANCELED
+}
+
+enum PaymentMethod {
+  RECEIPT
+  GATEWAY
+  CREDIT
+  CASH_CHEQUE
+}
+
+enum PaymentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum PaymentKind {
+  PREPAY
+  EXTRA
+}
+
+enum DriverStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum LedgerType {
+  CREDIT
+  DEBIT
+}
+
+enum LedgerReason {
+  ORDER_BALANCE
+  CREDIT_USED
+  MANUAL
+}
+
+/// A buyer's sales order. Money is stored in Rial as Decimal(18,0) (amounts exceed Int32); weights are in kg.
+model Order {
+  id             String      @id @default(cuid())
+  /// Human readable order number shown to staff and the buyer.
+  number         Int         @unique @default(autoincrement())
+  customerId     String
+  status         OrderStatus @default(AWAITING_PAYMENT)
+  createdById    String?
+  priceExpiresAt DateTime?
+  vatPercent     Decimal     @db.Decimal(5, 2)
+
+  approxWeightKg Decimal @db.Decimal(14, 3)
+  subtotal       Decimal @db.Decimal(18, 0)
+  vatAmount      Decimal @db.Decimal(18, 0)
+  payableAmount  Decimal @db.Decimal(18, 0)
+
+  actualWeightKg Decimal?  @db.Decimal(14, 3)
+  finalSubtotal  Decimal?  @db.Decimal(18, 0)
+  finalVatAmount Decimal?  @db.Decimal(18, 0)
+  finalPayable   Decimal?  @db.Decimal(18, 0)
+  finalizedAt    DateTime?
+
+  financeNote    String?
+  loadingFeeNote String?
+  buyerNote      String?
+
+  remittanceNumber   String?   @unique
+  remittanceIssuedAt DateTime?
+
+  exitReleasedById  String?
+  exitReleasedAt    DateTime?
+  exitReleaseReason String?
+  completedAt       DateTime?
+  canceledAt        DateTime?
+  cancelReason      String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  customer  Customer      @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  createdBy User?         @relation("OrderCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  items     OrderItem[]
+  payments  Payment[]
+  drivers   OrderDriver[]
+  weighings Weighing[]
+  events    OrderEvent[]
+  ledger    LedgerEntry[]
+
+  @@index([customerId, createdAt])
+  @@index([status, createdAt])
+}
+
+model OrderItem {
+  id             String   @id @default(cuid())
+  orderId        String
+  productId      String
+  /// Product name at the time of the order.
+  productName    String
+  bundleCount    Int
+  /// Rial per kg at the time of the order.
+  pricePerKg     Int
+  bundleWeightKg Decimal  @db.Decimal(12, 3)
+  approxWeightKg Decimal  @db.Decimal(14, 3)
+  approxAmount   Decimal  @db.Decimal(18, 0)
+  actualWeightKg Decimal? @db.Decimal(14, 3)
+  finalAmount    Decimal? @db.Decimal(18, 0)
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  /// Exact weight recorded at the weighbridge (its value is mirrored in `actualWeightKg`).
+  weighing Weighing?
+
+  @@index([orderId])
+}
+
+model Payment {
+  id               String        @id @default(cuid())
+  orderId          String
+  kind             PaymentKind   @default(PREPAY)
+  method           PaymentMethod
+  amount           Decimal       @db.Decimal(18, 0)
+  status           PaymentStatus @default(PENDING)
+  referenceNo      String?
+  receiptFileId    String?
+  paidAt           DateTime?
+  description      String?
+  createdById      String?
+  reviewedById     String?
+  reviewedAt       DateTime?
+  reviewNote       String?
+  /// GATEWAY payments: the gateway session (authority) it was created from, and the masked card (603799******1234).
+  gatewayAuthority String?       @unique
+  cardPan          String?
+  createdAt        DateTime      @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([status, createdAt])
+}
+
+// ============================================================ Test payment gateway (Shaparak-style simulation)
+
+enum GatewayTxStatus {
+  /// Session created, the payer has not paid yet.
+  INIT
+  /// The card was charged, waiting for the merchant to verify (unverified payments are reversed automatically).
+  PAID
+  /// Paid and verified by the merchant.
+  VERIFIED
+  /// Rejected by the "bank" (insufficient balance, blocked card, wrong password...).
+  FAILED
+  /// The payer pressed "انصراف".
+  CANCELED
+  /// The payer did not finish in time.
+  EXPIRED
+  /// Paid but never verified in time: the money goes back to the payer.
+  REVERSED
+}
+
+/// One payment session of the built-in test gateway. Mirrors the Zarinpal / Shaparak flow:
+/// request -> payer pays on the gateway page -> redirect to callback (Authority, Status) -> merchant verify.
+/// Only the masked card number and its hash are stored; CVV2, expiry and password are never persisted.
+model GatewayTransaction {
+  id           String          @id @default(cuid())
+  /// Session token shown in the gateway URL: "A" + 35 digits (Zarinpal style).
+  authority    String          @unique
+  merchantId   String
+  /// Rial.
+  amount       Decimal         @db.Decimal(18, 0)
+  description  String
+  callbackUrl  String
+  mobile       String?
+  /// The merchant's own reference (the order id).
+  merchantRef  String?
+  status       GatewayTxStatus @default(INIT)
+  failReason   String?
+  cardPan      String?
+  cardHash     String?
+  bankName     String?
+  /// Reference number (RRN, 12 digits) and trace number issued on success.
+  refId        String?
+  traceNo      String?
+  /// Gateway fee in Rial, paid by the merchant.
+  fee          Decimal?        @db.Decimal(18, 0)
+  otp          String?
+  otpSentAt    DateTime?
+  otpExpiresAt DateTime?
+  /// Wrong dynamic-password / CVV2 attempts; the session fails after the limit.
+  attempts     Int             @default(0)
+  expiresAt    DateTime
+  paidAt       DateTime?
+  verifiedAt   DateTime?
+  /// Set when the merchant processed a failed / canceled callback (so the order timeline gets one entry only).
+  handledAt    DateTime?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  @@index([status, createdAt])
+  @@index([merchantRef])
+}
+
+/// A driver saved by a buyer for reuse ("رانندگان من").
+model Driver {
+  id          String   @id @default(cuid())
+  customerId  String
+  name        String
+  nationalId  String?
+  phone       String
+  plate       String
+  vehicleType String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  customer Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  orders   OrderDriver[]
+
+  @@index([customerId])
+}
+
+/// A driver (truck) introduced for an order; the drivers unit approves or rejects it.
+model OrderDriver {
+  id           String       @id @default(cuid())
+  orderId      String
+  driverId     String?
+  name         String
+  nationalId   String?
+  phone        String
+  plate        String
+  vehicleType  String?
+  status       DriverStatus @default(PENDING)
+  reviewNote   String?
+  reviewedById String?
+  reviewedAt   DateTime?
+  createdAt    DateTime     @default(now())
+
+  order    Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  driver   Driver?   @relation(fields: [driverId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([status, createdAt])
+}
+
+/// Exact weight of one order item, recorded at the weighbridge. The truck that carried it is not stored.
+model Weighing {
+  id           String   @id @default(cuid())
+  orderId      String
+  orderItemId  String   @unique
+  weightKg     Decimal  @db.Decimal(14, 3)
+  ticketFileId String?
+  note         String?
+  recordedById String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  order Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  item  OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+}
+
+/// Buyer account ledger: CREDIT = the seller owes the buyer, DEBIT = the buyer owes the seller / used credit.
+model LedgerEntry {
+  id          String       @id @default(cuid())
+  customerId  String
+  orderId     String?
+  paymentId   String?
+  type        LedgerType
+  reason      LedgerReason
+  amount      Decimal      @db.Decimal(18, 0)
+  description String?
+  createdAt   DateTime     @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  order    Order?   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, createdAt])
+  @@index([orderId])
+}
+
+/// Timeline of an order, shown to staff and the buyer.
+model OrderEvent {
+  id        String       @id @default(cuid())
+  orderId   String
+  status    OrderStatus?
+  title     String
+  note      String?
+  actorId   String?
+  actorName String?
+  createdAt DateTime     @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+}

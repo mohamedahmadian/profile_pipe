@@ -1,0 +1,37 @@
+---
+description: Frontend conventions (React pages, forms, tables, styling)
+globs: frontend/src/**/*.{ts,tsx,css}
+alwaysApply: false
+---
+
+# Frontend conventions
+
+## Building blocks (use these, don't rebuild them)
+| Need | Use |
+|---|---|
+| List page with add/edit/delete | `components/crud/CrudPage` (`columns`, `fetcher`, `remove`, `renderForm`) |
+| Create/edit dialog | `components/crud/CrudFormModal` (schema, `getValues`, `save`, `invalidate`, fields as children) |
+| REST client for a resource | `api/crud.ts` `createCrudApi<Record, Payload, Filters>(path)` |
+| Server-paged table state | `hooks/usePagedTable` + `components/table/DataTable` |
+| Form rules | `lib/validation.ts`: `requiredText`, `optionalText`, `requiredSelect`, `passwordRule`, `usernameRule`, `emailRule`, `phoneRule` |
+| Server field errors | `lib/forms.ts` `applyServerErrors` (already done by `CrudFormModal`) |
+| Permission checks | `useAuth().can('x.y')`, `<Can permission="x.y">`, `guarded()` in `App.tsx` |
+| UI | `components/ui`: Button, IconButton, Input/Select/Textarea/Checkbox/Switch (Field), Modal/ConfirmDialog, Card, Badge/EmptyState/Skeleton (Feedback), PageHeader, Dropdown, Breadcrumb |
+| Dropdown of entities that can grow (provinces, countries, roles...) | `ui/SearchableSelect`: `SearchableSelectField` in forms (`control`, `name`, `options={toOptions(data)}`), `SearchableSelect` with `allLabel` for toolbar filters. Native `Select` only for 2-6 fixed choices |
+| Any date input | `ui/JalaliDatePicker` / `JalaliDateField` (fully Jalali, value = ISO day). Never `type="date"`. Helpers in `lib/jalali.ts` |
+| Any amount / weight / quantity input | `ui/MoneyInput`: `NumberInput`/`NumberField` (`decimals`, `unit`), `MoneyInput`/`MoneyField`. Persian digits, thousand separators, number in words under the box. Never `type="number"` |
+| Table filters | `DataTable` `filters` + `activeFilterCount` + `onClearFilters` (`CrudPage`: `filterPanel`...), shown in the collapsible "فیلتر" panel; not in `toolbar` |
+| Active/inactive | `pages/base/shared.tsx` `StatusBadge`, `ActiveSwitchRow` |
+
+## CrudFormModal notes
+- Pass `getValues(record|null)` returning every form field (its keys are also used to map server errors).
+- If initial values depend on loaded data (select options), pass those values in `resetDeps` (fixed length).
+- `invalidate` must include the page's own `queryKey` plus any list affected by the change.
+- Put `columns` and `schema` at module level.
+
+## Styling
+- Tailwind v4 with tokens from `src/index.css`: `bg-surface`, `bg-surface-2`, `bg-primary-soft`, `text-fg`, `text-muted`, `border-line`, `text-primary`, `text-danger-fg`, `shadow-card`, `rounded-xl|2xl`. Dark mode is automatic through the tokens – never hard-code hex colors or `dark:` colors.
+- RTL: use logical utilities (`ps-`, `pe-`, `start-`, `end-`, `text-start`); LTR values (codes, emails, phone) get `dir="ltr" className="text-start"`.
+- Numbers shown to users: `n.toLocaleString('fa-IR')`; dates: `lib/date.ts` (Jalali) / `<DateTimeCell>`.
+- Texts: Persian, short, same wording as existing screens ("با موفقیت ایجاد شد", "حداکثر N کاراکتر", "انتخاب کنید...").
+- Icons come from `lucide-react`; sidebar icons are looked up by name in `lib/icons.ts`.

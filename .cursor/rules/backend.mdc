@@ -1,0 +1,18 @@
+---
+description: Backend conventions (NestJS controllers, services, DTOs, permissions, paging)
+globs: backend/{src,prisma}/**/*.ts
+alwaysApply: false
+---
+
+# Backend conventions
+
+- Controllers are thin: validate through a DTO, call the service, return `ok(data, 'پیام فارسی')` from `common/api-result`.
+  Every handler needs exactly one access decorator from `common/decorators` (`@RequirePermissions('x.list')`, `@RequireAnyPermission`, `@Authenticated`, `@Public`); the global `AccessGuard` denies anything else.
+- Writes take `@AuditContext() audit: AuditFn` and call `audit({ summary: 'ایجاد X «name»', entityId })`. Add Persian titles to `audit/audit.constants.ts` (`ACTION_TITLES`).
+- Services use `PrismaService`; throw `ApiException(status, 'پیام فارسی', fieldErrors?)` (404 not found, 409 conflict / has children, 422 validation).
+- Paged lists: `parsePageQuery(rawQuery)`, a `where` built from `query.search` (`contains` + `mode: 'insensitive'`), `resolveOrderBy(query, allowedSortKeys, fallback, tieBreaker)`,
+  `prisma.$transaction([count, findMany])`, then `toPaged(items, total, query)`. Without `page` the list returns all rows (for pickers) when the endpoint supports it (`wantsPaging`).
+- DTOs: use the helpers in `common/validation/decorators.ts` (`RequiredText`, `OptionalText`, `UsernameField`, `EmailField`, `PhoneField`, `PasswordRules`, `OptionalPasswordField`, `Match`) and `transforms.ts`; keep messages Persian. Mirror new rules in `frontend/src/lib/validation.ts`.
+- Map Prisma rows to DTOs in a `*.mapper.ts` (never return password hashes or raw relations).
+- New permissions/menus are declared only in `prisma/seed.ts` (`PERMISSIONS`, `MENUS`) and applied with `npm run db:seed` (upsert; removed entries are deleted).
+- Reference implementation: `src/base-info/countries.*`.
