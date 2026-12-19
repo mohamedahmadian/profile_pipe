@@ -126,7 +126,7 @@ export function ProductLink({
   )
 }
 
-function ProductDetailModal({
+export function ProductDetailModal({
   open,
   onClose,
   productId,

@@ -146,3 +146,59 @@ export function DailyBarChart({ title, description, data, icon = BarChart3, empt
     </Card>
   )
 }
+
+export interface CategoryPoint {
+  label: string
+  value: number
+  headline?: string
+}
+
+/** One bar per category (driver, status, vehicle type...). */
+export function CategoryBarChart({
+  title,
+  description,
+  data,
+  icon = BarChart3,
+  emptyTitle = 'داده‌ای در این بازه نیست',
+}: {
+  title: string
+  description?: string
+  data: CategoryPoint[]
+  icon?: LucideIcon
+  emptyTitle?: string
+}) {
+  return (
+    <Card>
+      <CardHeader title={title} description={description} />
+      <div className="p-4">
+        {data.length === 0 || data.every((d) => d.value === 0) ? (
+          <EmptyState icon={icon} title={emptyTitle} />
+        ) : (
+          <div dir="ltr" className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
+                <XAxis dataKey="label" tick={{ fill: 'var(--muted)', fontSize: 11 }} tickLine={false} axisLine={false} interval={0} />
+                <YAxis tick={{ fill: 'var(--muted)', fontSize: 11 }} tickLine={false} axisLine={false} width={56} tickFormatter={(v: number) => formatNumber(v)} />
+                <Tooltip
+                  cursor={{ fill: 'var(--primary-soft)' }}
+                  content={({ active, payload }) => {
+                    if (!active || !payload?.length) return null
+                    const point = payload[0].payload as CategoryPoint
+                    return (
+                      <div dir="rtl" className="rounded-xl border border-line bg-surface px-3 py-2 text-xs shadow-pop">
+                        <p className="text-muted">{point.label}</p>
+                        <p className="font-bold text-fg">{point.headline ?? formatNumber(point.value)}</p>
+                      </div>
+                    )
+                  }}
+                />
+                <Bar dataKey="value" fill="var(--primary)" radius={[6, 6, 0, 0]} maxBarSize={36} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+      </div>
+    </Card>
+  )
+}

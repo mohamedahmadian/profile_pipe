@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -22,11 +22,13 @@ import {
   MoreHorizontal,
   Package,
   Pencil,
+  Percent,
   Phone,
   Plus,
   Printer,
   Receipt,
   Scale,
+  Wallet,
   ShieldCheck,
   StickyNote,
   Trash2,
@@ -48,10 +50,12 @@ import { queryKeys } from '@/hooks/queries'
 import { formatMaskedCard } from '@/lib/card'
 import { formatJalaliDateTime } from '@/lib/date'
 import { formatKg, formatNumber, formatRial } from '@/lib/format'
-import { buyerHint, DRIVER_STATUS_META, exactWeightKg, PAYMENT_METHOD_LABEL, PAYMENT_STATUS_META, weightDiffers } from '@/lib/orders'
+import { rialWords } from '@/lib/moneyWords'
+import { kgDiffWords, kgToTonWords } from '@/lib/weightWords'
+import { buyerHint, DRIVER_STATUS_META, exactWeightKg, PAYMENT_METHOD_LABEL, PAYMENT_STATUS_META, weightDiffAbsKg, weightDiffers } from '@/lib/orders'
 import { assetUrl, cn } from '@/lib/utils'
 import type { OrderDetail, OrderDriverRecord, OrderItemRecord, OrderPaymentRecord, PaymentMethod } from '@/types'
-import { CopyButton, InfoRow, ReasonModal } from './common'
+import { CopyButton, ReasonModal } from './common'
 import { AddDriverModal, EditOrderDriverModal } from './DriverModals'
 import { ORDER_KEYS } from './keys'
 import { FinalizeModal, NotesModal, RemittanceModal, WeighModal } from './OrderModals'
@@ -63,6 +67,7 @@ import { ProductLink } from './ProductDetail'
 type Modal =
   | { kind: 'pay' | 'driver' | 'finalize' | 'remittance' | 'notes' | 'release' | 'cancel' | 'complete' }
   | { kind: 'rejectPayment'; id: string }
+  | { kind: 'revokePayment'; id: string }
   | { kind: 'editPayment'; payment: OrderPaymentRecord }
   | { kind: 'deletePayment'; payment: OrderPaymentRecord }
   | { kind: 'rejectDriver'; id: string }
@@ -132,7 +137,7 @@ export function OrderDetailView({ orderId, mode, backTo }: { orderId: string; mo
   const payLabel =
     status === 'AWAITING_SETTLEMENT'
       ? `پرداخت مبلغ مانده${order.balance > 0 ? ` (${formatRial(Math.round(order.balance))})` : ''}`
-      : 'ثبت پرداخت'
+      : 'پرداخت سفارش'
   // Before any payment the buyer may go back to the registration step and change the items.
   const canEditOrder = buyer && status === 'AWAITING_PAYMENT' && !hasLiveBuyerPayment
   // Drivers can still be managed (add / edit / delete) during loading and weighing.
@@ -183,11 +188,12 @@ export function OrderDetailView({ orderId, mode, backTo }: { orderId: string; mo
       canReview={canReviewPayments}
       canEdit={canEditPayments}
       canPay={canPay}
-      payLabel={status === 'AWAITING_SETTLEMENT' ? 'پرداخت مبلغ مانده' : 'ثبت پرداخت جدید'}
+      payLabel={status === 'AWAITING_SETTLEMENT' ? 'پرداخت مبلغ مانده' : 'پرداخت سفارش'}
       busy={run.isPending}
       onPay={() => setModal({ kind: 'pay' })}
       onApprove={(id) => act('پرداخت تایید شد', () => ordersApi.approvePayment(id))}
       onReject={(id) => setModal({ kind: 'rejectPayment', id })}
+      onRevoke={(id) => setModal({ kind: 'revokePayment', id })}
       onEdit={(payment) => setModal({ kind: 'editPayment', payment })}
       onDelete={(payment) => setModal({ kind: 'deletePayment', payment })}
     />
@@ -229,14 +235,16 @@ export function OrderDetailView({ orderId, mode, backTo }: { orderId: string; mo
               </Badge>
               <Badge tone="success" className="py-1">
                 <Banknote className="size-3.5" aria-hidden />
-                مبلغ تقریبی: {formatRial(order.subtotal)}
+                {['LOADING', 'AWAITING_SETTLEMENT', 'EXIT_ALLOWED', 'COMPLETED'].includes(status) && order.finalPayable != null
+                  ? `مبلغ نهایی: ${formatRial(order.finalPayable)}`
+                  : `مبلغ پیش‌فاکتور: ${formatRial(order.payableAmount)}`}
               </Badge>
             </div>
           </div>
           {/* The one place for every button: the step's main action(s) first, everything else in the "more" menu.
               On mobile it takes its own full-width row under the title instead of squeezing it. */}
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-              {canPay && (
+              {staff && canPay && (
                 <Button className="flex-1 sm:flex-none" icon={<CircleDollarSign className="size-4" />} onClick={() => setModal({ kind: 'pay' })}>
                   {payLabel}
                 </Button>
@@ -244,9 +252,29 @@ export function OrderDetailView({ orderId, mode, backTo }: { orderId: string; mo
               {canEditOrder && (
                 <Link to={`/portal/orders/${order.id}/edit`} className="flex-1 sm:flex-none">
                   <Button variant="secondary" className="w-full" icon={<Pencil className="size-4" />}>
-                    ویرایش سفارش
+                    ویرایش
                   </Button>
                 </Link>
+              )}
+              {buyer && !['EXIT_ALLOWED', 'COMPLETED'].includes(status) && (
+                <Button
+                  variant="outline"
+                  className="flex-1 sm:flex-none"
+                  icon={<Printer className="size-4" />}
+                  onClick={() => window.open(print('proforma'), '_blank')}
+                >
+                  پیش‌فاکتور
+                </Button>
+              )}
+              {buyer && (finalized || ['EXIT_ALLOWED', 'COMPLETED'].includes(status)) && (
+                <Button
+                  variant="outline"
+                  className="flex-1 sm:flex-none"
+                  icon={<FileText className="size-4" />}
+                  onClick={() => window.open(print('final'), '_blank')}
+                >
+                  فاکتور نهایی
+                </Button>
               )}
               {canAddDriver && (
                 <Button className="flex-1 sm:flex-none" icon={<UserPlus className="size-4" />} onClick={() => setModal({ kind: 'driver' })}>
@@ -268,66 +296,79 @@ export function OrderDetailView({ orderId, mode, backTo }: { orderId: string; mo
                   ثبت خروج بار و تکمیل
                 </Button>
               )}
-              <Dropdown
-                anchor="left"
-                label="اسناد و سایر عملیات"
-                trigger={({ triggerProps }) => (
-                  <Button variant="outline" icon={<MoreHorizontal className="size-4" />} {...triggerProps}>
-                    بیشتر
+              {buyer ? (
+                canCancel && (
+                  <Button
+                    variant="dangerSoft"
+                    className="flex-1 sm:flex-none"
+                    icon={<Ban className="size-4" />}
+                    onClick={() => setModal({ kind: 'cancel' })}
+                  >
+                    لغو سفارش
                   </Button>
-                )}
-              >
-                {({ close }) => (
-                  <>
-                    <MenuItem
-                      icon={<Printer className="size-4" />}
-                      onClick={() => {
-                        close()
-                        window.open(print('proforma'), '_blank')
-                      }}
-                    >
-                      پیش‌فاکتور
-                    </MenuItem>
-                    {finalized && (
+                )
+              ) : (
+                <Dropdown
+                  anchor="left"
+                  label="اسناد و سایر عملیات"
+                  trigger={({ triggerProps }) => (
+                    <Button variant="outline" icon={<MoreHorizontal className="size-4" />} {...triggerProps}>
+                      بیشتر
+                    </Button>
+                  )}
+                >
+                  {({ close }) => (
+                    <>
                       <MenuItem
-                        icon={<FileText className="size-4" />}
+                        icon={<Printer className="size-4" />}
                         onClick={() => {
                           close()
-                          window.open(print('final'), '_blank')
+                          window.open(print('proforma'), '_blank')
                         }}
                       >
-                        فاکتور نهایی
+                        پیش‌فاکتور
                       </MenuItem>
-                    )}
-                    {canNote && (
-                      <MenuItem
-                        icon={<StickyNote className="size-4" />}
-                        onClick={() => {
-                          close()
-                          setModal({ kind: 'notes' })
-                        }}
-                      >
-                        یادداشت مالی
-                      </MenuItem>
-                    )}
-                    {canCancel && (
-                      <>
-                        <div className="my-1 border-t border-line" role="separator" />
+                      {finalized && (
                         <MenuItem
-                          danger
-                          icon={<Ban className="size-4" />}
+                          icon={<FileText className="size-4" />}
                           onClick={() => {
                             close()
-                            setModal({ kind: 'cancel' })
+                            window.open(print('final'), '_blank')
                           }}
                         >
-                          لغو سفارش
+                          فاکتور نهایی
                         </MenuItem>
-                      </>
-                    )}
-                  </>
-                )}
-              </Dropdown>
+                      )}
+                      {canNote && (
+                        <MenuItem
+                          icon={<StickyNote className="size-4" />}
+                          onClick={() => {
+                            close()
+                            setModal({ kind: 'notes' })
+                          }}
+                        >
+                          یادداشت مالی
+                        </MenuItem>
+                      )}
+                      {canCancel && (
+                        <>
+                          <div className="my-1 border-t border-line" role="separator" />
+                          <MenuItem
+                            danger
+                            icon={<Ban className="size-4" />}
+                            onClick={() => {
+                              close()
+                              setModal({ kind: 'cancel' })
+                            }}
+                          >
+                            لغو سفارش
+                          </MenuItem>
+                        </>
+                      )}
+                    </>
+                  )}
+                </Dropdown>
+              )}
           </div>
         </div>
         <div className="relative mt-5">
@@ -343,8 +384,14 @@ export function OrderDetailView({ orderId, mode, backTo }: { orderId: string; mo
           hasActions={hasActions}
           awaitingFinance={awaitingFinance}
           onPay={
-            buyer && canPay && status === 'AWAITING_SETTLEMENT' && order.balance > 0 && order.items.some(weightDiffers)
+            buyer && canPay && (status === 'AWAITING_PAYMENT' || (status === 'AWAITING_SETTLEMENT' && order.balance > 0 && order.items.some(weightDiffers)))
               ? () => setModal({ kind: 'pay' })
+              : undefined
+          }
+          payLabel={status === 'AWAITING_SETTLEMENT' ? 'پرداخت مبلغ مانده' : 'پرداخت سفارش'}
+          onPrintFinal={
+            buyer && (status === 'EXIT_ALLOWED' || status === 'COMPLETED')
+              ? () => window.open(print('final'), '_blank')
               : undefined
           }
         />
@@ -363,16 +410,27 @@ export function OrderDetailView({ orderId, mode, backTo }: { orderId: string; mo
             order={order}
             mode={mode}
             canWeigh={canWeigh}
+            canFinalize={staff && status === 'LOADING' && canFinalize}
+            finalizeLabel={finalized ? 'تایید مجدد وزن نهایی' : 'تایید وزن نهایی کالاها'}
             busy={run.isPending}
             onWeigh={(item) => setModal({ kind: 'weigh', item })}
             onUnweigh={(item) => act('وزن حذف شد', () => ordersApi.removeWeighing(order.id, item.id))}
+            onFinalize={() => setModal({ kind: 'finalize' })}
           />
           {!paymentsFirst && paymentsCard}
           {!driversFirst && driversCard}
         </div>
 
         <div className="space-y-5">
-          <SummaryCard order={order} staff={staff} canEditRemittance={perm('orders.remittance')} onEditRemittance={() => setModal({ kind: 'remittance' })} />
+          <SummaryCard
+            order={order}
+            staff={staff}
+            canEditRemittance={perm('orders.remittance')}
+            onEditRemittance={() => setModal({ kind: 'remittance' })}
+            canPay={canPay}
+            onPay={() => setModal({ kind: 'pay' })}
+            onProforma={() => window.open(print('proforma'), '_blank')}
+          />
           {(order.loadingFeeNote || (staff && order.financeNote)) && (
             <Card>
               <CardHeader title="یادداشت‌ها" icon={<StickyNote className="size-[18px]" />} />
@@ -435,6 +493,18 @@ export function OrderDetailView({ orderId, mode, backTo }: { orderId: string; mo
         confirmLabel="عدم تایید پرداخت"
         loading={run.isPending}
         onConfirm={(note) => modal?.kind === 'rejectPayment' && act('پرداخت رد شد', () => ordersApi.rejectPayment(modal.id, note))}
+      />
+      <ReasonModal
+        open={modal?.kind === 'revokePayment'}
+        onClose={close}
+        title="لغو تایید پرداخت"
+        description="پرداخت دوباره به وضعیت تاییدنشده برمی‌گردد و علت برای خریدار پیامک می‌شود"
+        label="علت لغو تایید"
+        required
+        danger
+        confirmLabel="لغو تایید پرداخت"
+        loading={run.isPending}
+        onConfirm={(note) => modal?.kind === 'revokePayment' && act('تایید پرداخت لغو شد', () => ordersApi.revokePayment(modal.id, note))}
       />
       <ReasonModal
         open={modal?.kind === 'rejectDriver'}
@@ -550,13 +620,17 @@ function ActionBanner({
   hasActions,
   awaitingFinance,
   onPay,
+  payLabel = 'پرداخت سفارش',
+  onPrintFinal,
 }: {
   hint?: string
   order: OrderDetail
   hasActions: boolean
   awaitingFinance: boolean
-  /** When set, a pay button is shown under the hint. */
+  /** When set, a pay button is shown next to the hint. */
   onPay?: () => void
+  payLabel?: string
+  onPrintFinal?: () => void
 }) {
   const expiry = order.priceExpiresAt && ['AWAITING_PAYMENT', 'PAYMENT_REVIEW'].includes(order.status)
   // Fully paid, waiting for finance: a friendly confirmation instead of the "pay" button.
@@ -597,11 +671,20 @@ function ActionBanner({
         {done ? <Check className="size-4" aria-hidden /> : <Info className="size-4" aria-hidden />}
       </span>
       <div className="min-w-0 flex-1">
-        {hint && <p>{hint}</p>}
-        {hint && onPay && (
-          <Button size="sm" className="mt-3" icon={<CircleDollarSign className="size-4" />} onClick={onPay}>
-            پرداخت مبلغ مانده
-          </Button>
+        {(hint || onPay) && (
+          <div className="flex flex-wrap items-center gap-3">
+            {hint && <p className="min-w-0 flex-1">{hint}</p>}
+            {onPay && (
+              <Button size="sm" className="shrink-0" icon={<CircleDollarSign className="size-4" />} onClick={onPay}>
+                {payLabel}
+              </Button>
+            )}
+            {onPrintFinal && (
+              <Button size="sm" variant="outline" className="shrink-0" icon={<Printer className="size-4" />} onClick={onPrintFinal}>
+                چاپ فاکتور نهایی
+              </Button>
+            )}
+          </div>
         )}
         {expiry && (
           <p className={cn('text-[13px]', order.isPriceExpired ? 'font-medium text-warning-fg' : 'text-muted')}>
@@ -656,20 +739,52 @@ function ProductThumb({ url, name, className }: { url: string | null; name: stri
   )
 }
 
+/** Weight number with the unit «کیلوگرم» beside it, plus the ton equivalent from 1 ton up. */
+function WeightKg({ value, className }: { value: number | null | undefined; className?: string }) {
+  if (value === null || value === undefined) return <span className={className}>—</span>
+  const tons = kgToTonWords(value)
+  return (
+    <span className={cn('inline-flex flex-col items-center justify-end gap-0.5 text-center', className)}>
+      <span className="tabular-nums leading-5">
+        {value.toLocaleString('fa-IR', { maximumFractionDigits: 3 })} کیلوگرم
+      </span>
+      {tons && <span className="text-[11px] font-normal leading-4 text-muted">{tons}</span>}
+    </span>
+  )
+}
+
+/** Small badge under the exact weight when it differs from the approximate weight. */
+function WeightDiffBadge({ item }: { item: OrderItemRecord }) {
+  if (!weightDiffers(item)) return null
+  return (
+    <Badge tone="warning" className="weight-diff-badge mt-1 px-2 py-0 text-[11px] font-normal">
+      {weightDiffAbsKg(item).toLocaleString('fa-IR', { maximumFractionDigits: 3 })}
+      <span className="text-[10px] font-normal">کیلوگرم</span>
+      اختلاف
+    </Badge>
+  )
+}
+
 function ItemsCard({
   order,
   mode,
   canWeigh,
+  canFinalize,
+  finalizeLabel,
   busy,
   onWeigh,
   onUnweigh,
+  onFinalize,
 }: {
   order: OrderDetail
   mode: 'staff' | 'buyer'
   canWeigh: boolean
+  canFinalize: boolean
+  finalizeLabel: string
   busy: boolean
   onWeigh: (item: OrderItemRecord) => void
   onUnweigh: (item: OrderItemRecord) => void
+  onFinalize: () => void
 }) {
   const finalized = order.finalizedAt !== null
   const weighedCount = order.items.filter((i) => i.weighing).length
@@ -693,15 +808,20 @@ function ItemsCard({
           weighedCount > 0 ? ` · وزن ${formatNumber(weighedCount)} کالا در باسکول ثبت شده` : ''
         }`}
         icon={<Receipt className="size-[18px]" />}
+        action={
+          canFinalize && (
+            <Button size="sm" icon={<Scale className="size-4" />} disabled={busy} onClick={onFinalize}>
+              {finalizeLabel}
+            </Button>
+          )
+        }
       />
       {/* Phones: cards */}
       <ul className="space-y-3 p-3 @2xl:hidden">
         {order.items.map((item) => (
           <li
             key={item.id}
-            className={`space-y-2.5 rounded-xl border p-3 transition hover:shadow-card ${
-              showExact && weightDiffers(item) ? 'weight-diff border-primary/40' : 'border-line bg-surface'
-            }`}
+            className="space-y-2.5 rounded-xl border border-line bg-surface p-3 transition hover:shadow-card"
           >
             <div className="flex items-center gap-3">
               <ProductThumb url={item.productLogoUrl} name={item.productName} className="size-16" />
@@ -721,13 +841,20 @@ function ItemsCard({
               <span className="text-muted">قیمت هر کیلو</span>
               <span className="text-end text-fg">{formatRial(item.pricePerKg)}</span>
               <span className="text-muted">وزن تقریبی</span>
-              <span className="text-end text-fg">{formatKg(item.approxWeightKg)}</span>
+              <span className="flex items-end justify-center text-fg">
+                <WeightKg value={item.approxWeightKg} />
+              </span>
               <span className="text-muted">مبلغ تقریبی</span>
               <span className="text-end font-medium text-fg">{formatRial(item.approxAmount)}</span>
               {showExact && (
                 <>
                   <span className="text-muted">وزن دقیق</span>
-                  <span className="text-end font-bold text-fg">{formatKg(exactWeightKg(item))}</span>
+                  <span className="flex flex-col items-center justify-end">
+                    <span className="font-bold text-fg">
+                      <WeightKg value={exactWeightKg(item)} />
+                    </span>
+                    <WeightDiffBadge item={item} />
+                  </span>
                 </>
               )}
               {finalized && (
@@ -764,16 +891,16 @@ function ItemsCard({
               <th className="px-4 py-2.5 text-start font-medium">کالا</th>
               <th className="px-3 py-2.5 text-center font-medium">بسته</th>
               <th className="px-3 py-2.5 text-end font-medium">قیمت هر کیلو</th>
-              <th className="px-3 py-2.5 text-end font-medium">وزن تقریبی</th>
+              <th className="px-3 py-2.5 text-center font-medium">وزن تقریبی</th>
               <th className="px-3 py-2.5 text-end font-medium">مبلغ تقریبی</th>
-              {showExact && <th className="px-3 py-2.5 text-end font-medium">وزن دقیق</th>}
+              {showExact && <th className="px-3 py-2.5 text-center font-medium">وزن دقیق</th>}
               {finalized && <th className="px-3 py-2.5 text-end font-medium">مبلغ نهایی</th>}
               {canWeigh && <th className="px-4 py-2.5 text-end font-medium">توزین</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
             {order.items.map((item) => (
-              <tr key={item.id} className={showExact && weightDiffers(item) ? 'weight-diff' : undefined}>
+              <tr key={item.id}>
                 <td className="px-4 py-3 font-medium text-fg">
                   <div className="flex items-center gap-3">
                     <ProductThumb url={item.productLogoUrl} name={item.productName} className="size-14" />
@@ -784,11 +911,18 @@ function ItemsCard({
                   <Badge tone="info">{formatNumber(item.bundleCount)}</Badge>
                 </td>
                 <td className="px-3 py-3 text-end">{formatNumber(item.pricePerKg)}</td>
-                <td className="px-3 py-3 text-end">{formatKg(item.approxWeightKg)}</td>
+                <td className="px-3 py-3 text-center align-bottom">
+                  <WeightKg value={item.approxWeightKg} />
+                </td>
                 <td className="px-3 py-3 text-end">{formatNumber(item.approxAmount)}</td>
                 {showExact && (
-                  <td className="px-3 py-3 text-end">
-                    <span className="font-bold">{formatKg(exactWeightKg(item))}</span>
+                  <td className="px-3 py-3 text-center align-bottom">
+                    <div className="flex flex-col items-center justify-end">
+                      <span className="font-bold">
+                        <WeightKg value={exactWeightKg(item)} />
+                      </span>
+                      <WeightDiffBadge item={item} />
+                    </div>
                     {item.weighing?.ticketUrl && <div>{ticket(item)}</div>}
                   </td>
                 )}
@@ -808,9 +942,15 @@ function ItemsCard({
               <td className="px-4 py-3">جمع</td>
               <td className="px-3 py-3 text-center">{formatNumber(bundleTotal)}</td>
               <td className="px-3 py-3" />
-              <td className="px-3 py-3 text-end">{formatKg(order.approxWeightKg)}</td>
+              <td className="px-3 py-3 text-center align-bottom">
+                <WeightKg value={order.approxWeightKg} />
+              </td>
               <td className="px-3 py-3 text-end text-primary">{formatNumber(approxTotal)}</td>
-              {showExact && <td className="px-3 py-3 text-end">{formatKg(order.weighingsTotalKg)}</td>}
+              {showExact && (
+                <td className="px-3 py-3 text-center align-bottom">
+                  <WeightKg value={order.weighingsTotalKg} />
+                </td>
+              )}
               {finalized && <td className="px-3 py-3 text-end text-primary">{formatNumber(finalTotal)}</td>}
               {canWeigh && <td className="px-4 py-3" />}
             </tr>
@@ -852,6 +992,7 @@ function PaymentsCard({
   onPay,
   onApprove,
   onReject,
+  onRevoke,
   onEdit,
   onDelete,
 }: {
@@ -864,6 +1005,7 @@ function PaymentsCard({
   onPay: () => void
   onApprove: (id: string) => void
   onReject: (id: string) => void
+  onRevoke: (id: string) => void
   onEdit: (payment: OrderPaymentRecord) => void
   onDelete: (payment: OrderPaymentRecord) => void
 }) {
@@ -892,11 +1034,12 @@ function PaymentsCard({
       ) : (
         <>
           <div className="grid grid-cols-3 divide-x divide-line border-b border-line bg-surface-2/60 text-center">
-            <PaymentStat label="تاییدشده" value={formatRial(order.approvedPaid)} tone="text-success-fg" />
-            <PaymentStat label="در انتظار تایید" value={formatRial(order.pendingPaid)} tone="text-warning-fg" />
+            <PaymentStat label="تاییدشده" value={formatRial(order.approvedPaid)} words={rialWords(order.approvedPaid)} tone="text-success-fg" />
+            <PaymentStat label="در انتظار تایید" value={formatRial(order.pendingPaid)} words={rialWords(order.pendingPaid)} tone="text-warning-fg" />
             <PaymentStat
               label={order.balance < 0 ? 'اضافه‌پرداخت' : 'مانده'}
               value={order.balance === 0 ? 'تسویه' : formatRial(Math.abs(Math.round(order.balance)))}
+              words={order.balance === 0 ? '' : rialWords(Math.abs(Math.round(order.balance)))}
               tone={order.balance > 0 ? 'text-danger-fg' : 'text-success-fg'}
             />
           </div>
@@ -907,6 +1050,7 @@ function PaymentsCard({
               const pending = payment.status === 'PENDING'
               const editable = pending && canEdit && payment.method !== 'GATEWAY' && payment.method !== 'CREDIT'
               const reviewable = pending && canReview
+              const revocable = payment.status === 'APPROVED' && canReview && !['COMPLETED', 'CANCELED'].includes(order.status)
               const details = [
                 payment.referenceNo ? { label: 'شماره پیگیری', value: payment.referenceNo, ltr: true } : null,
                 payment.cardPan ? { label: 'شماره کارت', value: formatMaskedCard(payment.cardPan), ltr: true } : null,
@@ -963,17 +1107,22 @@ function PaymentsCard({
                     </p>
                   )}
 
-                  {(reviewable || editable) && (
+                  {(reviewable || revocable || editable) && (
                     <div className="flex flex-wrap items-center gap-2 border-t border-line bg-surface-2/50 py-2.5 ps-5 pe-4">
                       {reviewable && (
                         <>
                           <Button size="sm" icon={<Check className="size-4" />} disabled={busy} onClick={() => onApprove(payment.id)}>
                             تایید
                           </Button>
-                          <Button size="sm" variant="secondary" className="text-danger-fg" icon={<X className="size-4" />} disabled={busy} onClick={() => onReject(payment.id)}>
+                          <Button size="sm" variant="dangerSoft" icon={<X className="size-4" />} disabled={busy} onClick={() => onReject(payment.id)}>
                             رد
                           </Button>
                         </>
+                      )}
+                      {revocable && (
+                        <Button size="sm" variant="dangerSoft" icon={<X className="size-4" />} disabled={busy} onClick={() => onRevoke(payment.id)}>
+                          لغو تایید
+                        </Button>
                       )}
                       {editable && (
                         <span className="ms-auto flex items-center gap-1">
@@ -997,11 +1146,12 @@ function PaymentsCard({
   )
 }
 
-function PaymentStat({ label, value, tone }: { label: string; value: string; tone: string }) {
+function PaymentStat({ label, value, words, tone }: { label: string; value: string; words?: string; tone: string }) {
   return (
     <div className="px-2 py-3">
       <p className="text-[11px] text-muted">{label}</p>
       <p className={cn('mt-0.5 text-[13px] font-bold sm:text-sm', tone)}>{value}</p>
+      {words && <p className="mt-0.5 text-[10px] leading-4 text-muted">{words}</p>}
     </div>
   )
 }
@@ -1121,7 +1271,7 @@ function DriversCard({
                       تایید راننده
                     </Button>
                     {driver.status === 'PENDING' && (
-                      <Button size="sm" variant="secondary" className="flex-1 text-danger-fg sm:flex-none" icon={<X className="size-4" />} disabled={busy} onClick={() => onReject(driver.id)}>
+                      <Button size="sm" variant="dangerSoft" className="flex-1 sm:flex-none" icon={<X className="size-4" />} disabled={busy} onClick={() => onReject(driver.id)}>
                         رد
                       </Button>
                     )}
@@ -1138,20 +1288,84 @@ function DriversCard({
 
 // ---------------------------------------------------------------- summary
 
+function SummaryRow({
+  icon: Icon,
+  label,
+  children,
+  strong,
+  tone,
+  highlight,
+}: {
+  icon: typeof Scale
+  label: string
+  children: ReactNode
+  strong?: boolean
+  tone?: 'success' | 'danger' | 'warning'
+  highlight?: boolean
+}) {
+  return (
+    <div
+      className={cn(
+        'flex items-center justify-between gap-3 rounded-xl px-2.5 py-2 text-sm',
+        highlight && 'bg-surface-2/80',
+        tone === 'success' && highlight && 'bg-success-soft/70',
+        tone === 'danger' && highlight && 'bg-danger-soft/70',
+        tone === 'warning' && highlight && 'bg-warning-soft/70',
+      )}
+    >
+      <dt className="flex min-w-0 items-center gap-2.5 text-muted">
+        <span
+          className={cn(
+            'flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-muted',
+            tone === 'success' && 'bg-success-soft text-success-fg',
+            tone === 'danger' && 'bg-danger-soft text-danger-fg',
+            tone === 'warning' && 'bg-warning-soft text-warning-fg',
+            !tone && strong && 'bg-primary-soft text-primary',
+          )}
+        >
+          <Icon className="size-4" aria-hidden />
+        </span>
+        <span className="truncate">{label}</span>
+      </dt>
+      <dd
+        className={cn(
+          'min-w-0 text-end tabular-nums',
+          strong ? 'font-bold text-fg' : 'font-medium text-fg',
+          tone === 'success' && 'font-bold text-success-fg',
+          tone === 'danger' && 'font-bold text-danger-fg',
+          tone === 'warning' && 'font-bold text-warning-fg',
+        )}
+      >
+        {children}
+      </dd>
+    </div>
+  )
+}
+
 function SummaryCard({
   order,
   staff,
   canEditRemittance,
   onEditRemittance,
+  canPay,
+  onPay,
+  onProforma,
 }: {
   order: OrderDetail
   staff: boolean
   canEditRemittance: boolean
   onEditRemittance: () => void
+  canPay: boolean
+  onPay: () => void
+  onProforma: () => void
 }) {
   const finalized = order.finalizedAt !== null
   const balance = order.balance
   const credit = order.customer.balance ?? 0
+  const hasApproved = order.approvedPaid > 0
+  const settled = hasApproved && balance <= 0
+  const showBalance = hasApproved && order.status !== 'CANCELED'
+  const showPay = canPay && balance > 0 && order.status !== 'CANCELED'
 
   return (
     <div className="space-y-5">
@@ -1175,38 +1389,87 @@ function SummaryCard({
         </Card>
       )}
 
-      <Card>
+      <Card className="overflow-hidden">
         <CardHeader title="خلاصه مالی" icon={<CircleDollarSign className="size-[18px]" />} />
-        <dl className="divide-y divide-line px-4 pb-2 pt-1 sm:px-5">
-          <InfoRow label="وزن تقریبی">{formatKg(order.approxWeightKg)}</InfoRow>
-          <InfoRow label="جمع کالاها">{formatRial(order.subtotal)}</InfoRow>
-          <InfoRow label={`مالیات (${formatNumber(order.vatPercent)}٪)`}>{formatRial(order.vatAmount)}</InfoRow>
-          <InfoRow label="مبلغ پیش‌فاکتور" strong>
-            {formatRial(order.payableAmount)}
-          </InfoRow>
+        <dl className="space-y-0.5 p-3 sm:p-4">
+          <SummaryRow icon={Scale} label="وزن تقریبی">
+            <span className="flex flex-col items-end">
+              <span>{formatKg(order.approxWeightKg)}</span>
+              {kgToTonWords(order.approxWeightKg) && <span className="text-[11px] font-normal text-muted">{kgToTonWords(order.approxWeightKg)}</span>}
+            </span>
+          </SummaryRow>
+          <SummaryRow icon={Package} label="جمع کالاها">
+            {formatRial(order.subtotal)}
+          </SummaryRow>
+          <SummaryRow icon={Percent} label={`مالیات (${formatNumber(order.vatPercent)}٪)`}>
+            {formatRial(order.vatAmount)}
+          </SummaryRow>
+          <SummaryRow icon={FileText} label="مبلغ پیش‌فاکتور" strong highlight tone={settled ? 'success' : undefined}>
+            <span className="flex flex-col items-end">
+              <span>{formatRial(order.payableAmount)}</span>
+              {rialWords(order.payableAmount) && <span className="text-[11px] font-normal text-muted">{rialWords(order.payableAmount)}</span>}
+            </span>
+          </SummaryRow>
           {finalized && (
             <>
-              <InfoRow label="وزن دقیق">{formatKg(order.actualWeightKg)}</InfoRow>
-              <InfoRow label="مبلغ نهایی" strong>
-                {formatRial(order.finalPayable)}
-              </InfoRow>
+              <SummaryRow icon={Scale} label="وزن دقیق">
+                <span className="flex flex-col items-end">
+                  <span>{formatKg(order.actualWeightKg)}</span>
+                  {kgDiffWords(order.actualWeightKg, order.approxWeightKg) && (
+                    <span className="text-[11px] font-normal text-muted">{kgDiffWords(order.actualWeightKg, order.approxWeightKg)}</span>
+                  )}
+                </span>
+              </SummaryRow>
+              <SummaryRow icon={CircleDollarSign} label="مبلغ نهایی" strong highlight tone={settled ? 'success' : undefined}>
+                <span className="flex flex-col items-end">
+                  <span>{formatRial(order.finalPayable)}</span>
+                  {rialWords(order.finalPayable) && <span className="text-[11px] font-normal text-muted">{rialWords(order.finalPayable)}</span>}
+                </span>
+              </SummaryRow>
             </>
           )}
-          <InfoRow label="پرداخت‌های تاییدشده" tone="success">
-            {formatRial(order.approvedPaid)}
-          </InfoRow>
-          {order.pendingPaid > 0 && <InfoRow label="در انتظار تایید">{formatRial(order.pendingPaid)}</InfoRow>}
-          {order.status !== 'CANCELED' && (
-            <InfoRow
+          {hasApproved && (
+            <SummaryRow icon={Check} label="پرداخت‌های تاییدشده" tone="success" highlight>
+              {formatRial(order.approvedPaid)}
+            </SummaryRow>
+          )}
+          {order.pendingPaid > 0 && (
+            <SummaryRow icon={Hourglass} label="در انتظار تایید" tone="warning" highlight>
+              {formatRial(order.pendingPaid)}
+            </SummaryRow>
+          )}
+          {showBalance && (
+            <SummaryRow
+              icon={balance > 0 ? Wallet : Check}
               label={balance > 0 ? 'مانده قابل پرداخت' : balance < 0 ? 'اضافه‌پرداخت' : 'تسویه'}
               tone={balance > 0 ? 'danger' : 'success'}
+              highlight
             >
               {balance === 0 ? 'کامل' : formatRial(Math.abs(Math.round(balance)))}
-            </InfoRow>
+            </SummaryRow>
           )}
         </dl>
+        {(showPay || order.status !== 'CANCELED') && (
+          <div className="flex flex-wrap gap-2 px-3 pb-3 sm:px-4 sm:pb-4">
+            {showPay && (
+              <Button className="min-w-0 flex-1" icon={<CircleDollarSign className="size-4" />} onClick={onPay}>
+                پرداخت
+              </Button>
+            )}
+            {order.status !== 'CANCELED' && !['EXIT_ALLOWED', 'COMPLETED'].includes(order.status) && (
+              <Button variant="outline" className="min-w-0 flex-1" icon={<Printer className="size-4" />} onClick={onProforma}>
+                پیش‌فاکتور
+              </Button>
+            )}
+            {['EXIT_ALLOWED', 'COMPLETED'].includes(order.status) && (
+              <Button variant="outline" className="min-w-0 flex-1" icon={<FileText className="size-4" />} onClick={() => window.open(`/print/orders/${order.id}/final`, '_blank')}>
+                فاکتور نهایی
+              </Button>
+            )}
+          </div>
+        )}
         {order.exitReleasedAt && (
-          <p className="mx-4 mb-4 rounded-xl bg-warning-soft px-3 py-2 text-xs leading-6 text-warning-fg sm:mx-5">
+          <p className="mx-3 mb-3 rounded-xl bg-warning-soft px-3 py-2 text-xs leading-6 text-warning-fg sm:mx-4 sm:mb-4">
             مجوز خروج با مانده بدهی صادر شده است: {order.exitReleaseReason}
           </p>
         )}

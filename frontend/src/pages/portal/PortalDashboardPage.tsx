@@ -13,7 +13,6 @@ import {
   PackageSearch,
   Scale,
   ShoppingCart,
-  Store,
   Timer,
   Truck,
   Wallet,
@@ -21,7 +20,6 @@ import {
 } from 'lucide-react'
 import { portalApi, portalOrdersApi } from '@/api/services'
 import { OrderStatusBadge } from '@/components/orders/OrderStepper'
-import { ProductThumb } from '@/components/catalog/ProductThumb'
 import { Button } from '@/components/ui/Button'
 import { Card, CardHeader } from '@/components/ui/Card'
 import { ErrorState } from '@/components/ui/ErrorState'
@@ -101,7 +99,6 @@ export default function PortalDashboardPage() {
     staleTime: 0,
     refetchOnMount: 'always',
   })
-  const products = useQuery({ queryKey: [...queryKeys.portal, 'products'], queryFn: portalApi.products })
 
   const header = (
     <PageHeader
@@ -146,7 +143,6 @@ export default function PortalDashboardPage() {
   const tone = balance > 0 ? 'credit' : balance < 0 ? 'debt' : 'zero'
   const statusMax = Math.max(1, ...data.byStatus.map((s) => s.count))
   const productMax = Math.max(1, ...data.topProducts.map((p) => p.amount))
-  const priced = (products.data ?? []).filter((p) => p.orderable).slice(0, 6)
 
   return (
     <>
@@ -167,7 +163,7 @@ export default function PortalDashboardPage() {
                 ? 'این مبلغ را می‌توانید هنگام پرداخت سفارش بعدی از اعتبار حساب کسر کنید.'
                 : tone === 'debt'
                   ? 'لطفاً مبلغ را در اولین فرصت تسویه کنید.'
-                  : 'حساب شما تسویه است.'}
+                  : 'شما هیچ بدهکاری و بستانکاری ندارید حساب شما کاملا تسویه است .'}
             </p>
             <Link to="/portal/account" className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-3 py-1.5 text-xs font-medium transition hover:bg-white/25">
               گردش حساب
@@ -351,48 +347,9 @@ export default function PortalDashboardPage() {
         </Card>
       </div>
 
-      {/* Store preview + drivers */}
-      <div className="mt-4 grid gap-4 lg:grid-cols-5">
-        <Card className="lg:col-span-3">
-          <CardHeader
-            title="فروشگاه محصولات"
-            description="قیمت امروز چند کالای قابل سفارش"
-            icon={<Store className="size-5" />}
-            action={
-              <Link to="/portal/products" className="text-xs font-medium text-primary hover:underline">
-                مشاهده فروشگاه
-              </Link>
-            }
-          />
-          {products.isLoading ? (
-            <div className="grid gap-3 p-5 sm:grid-cols-2">
-              {[0, 1, 2, 3].map((i) => (
-                <Skeleton key={i} className="h-16 rounded-xl" />
-              ))}
-            </div>
-          ) : priced.length === 0 ? (
-            <EmptyState icon={PackageSearch} title="کالای قابل سفارشی موجود نیست" description="پس از ثبت قیمت روز، کالاها اینجا نمایش داده می‌شوند." />
-          ) : (
-            <ul className="grid gap-3 p-4 sm:grid-cols-2">
-              {priced.map((p) => (
-                <li key={p.id}>
-                  <Link to={`/portal/orders/new?product=${p.id}`} className="flex items-center gap-3 rounded-xl border border-line p-3 transition hover:border-primary/50 hover:bg-surface-2">
-                    <ProductThumb logoUrl={p.logoUrl} groupImageUrl={p.groupImageUrl} alt={p.name} className="size-12 rounded-lg" />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13px] font-bold text-fg">{p.name}</p>
-                      <p className="text-xs text-muted">
-                        {formatNumber(p.pricePerKg)} <span className="text-[10px]">ریال / کیلو</span>
-                      </p>
-                    </div>
-                    <ShoppingCart className="size-4 shrink-0 text-primary" aria-hidden />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-
-        <Card className="lg:col-span-2">
+      {/* Drivers */}
+      <div className="mt-4">
+        <Card>
           <CardHeader title="رانندگان من" description="رانندگان ذخیره‌شده برای معرفی سریع" icon={<Truck className="size-5" />} />
           <div className="flex items-center justify-between gap-3 p-5">
             <div>

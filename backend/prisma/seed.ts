@@ -35,12 +35,17 @@ const MENUS = [
   // Management (41-45)
   { key: 'report-overview', title: 'نمای کلی واحدها', icon: 'PieChart', path: '/reports/overview', section: 'مدیریت', order: 41, permission: 'reports.management' },
   { key: 'report-open-orders', title: 'گزارش سفارش‌های در جریان', icon: 'ClipboardList', path: '/reports/open-orders', section: 'مدیریت', order: 42, permission: 'reports.management' },
-  // Buyer panel (flat list for buyers)
-  { key: 'portal-dashboard', title: 'داشبورد', icon: 'LayoutDashboard', path: '/portal/dashboard', section: 'پنل خریدار', order: 90, permission: 'portal.access' },
-  { key: 'portal-products', title: 'فروشگاه محصولات', icon: 'Store', path: '/portal/products', section: 'پنل خریدار', order: 91, permission: 'portal.access' },
-  { key: 'portal-orders', title: 'سفارش‌های من', icon: 'ShoppingCart', path: '/portal/orders', section: 'پنل خریدار', order: 92, permission: 'portal.access' },
-  { key: 'portal-drivers', title: 'رانندگان من', icon: 'Truck', path: '/portal/drivers', section: 'پنل خریدار', order: 93, permission: 'portal.access' },
-  { key: 'portal-account', title: 'حساب من', icon: 'Wallet', path: '/portal/account', section: 'پنل خریدار', order: 94, permission: 'portal.access' },
+  // Buyer panel (grouped like the staff sidebar)
+  { key: 'portal-dashboard', title: 'داشبورد', icon: 'LayoutDashboard', path: '/portal/dashboard', section: 'نمای کلی', order: 90, permission: 'portal.access' },
+  { key: 'portal-products', title: 'فروشگاه محصولات', icon: 'Store', path: '/portal/products', section: 'نمای کلی', order: 91, permission: 'portal.access' },
+  { key: 'portal-new-order', title: 'ثبت سفارش جدید', icon: 'Plus', path: '/portal/orders/new', section: 'سفارش', order: 92, permission: 'portal.access' },
+  { key: 'portal-orders', title: 'سفارش‌های من', icon: 'ShoppingCart', path: '/portal/orders', section: 'سفارش', order: 93, permission: 'portal.access' },
+  { key: 'portal-order-reports', title: 'گزارش سفارش‌ها', icon: 'BarChart3', path: '/portal/order-reports', section: 'سفارش', order: 94, permission: 'portal.access' },
+  { key: 'portal-account', title: 'حساب من', icon: 'Wallet', path: '/portal/account', section: 'امور مالی', order: 95, permission: 'portal.access' },
+  { key: 'portal-payments', title: 'پرداختی‌ها', icon: 'Receipt', path: '/portal/payments', section: 'امور مالی', order: 96, permission: 'portal.access' },
+  { key: 'portal-payment-reports', title: 'گزارش پرداخت‌ها', icon: 'BarChart3', path: '/portal/payment-reports', section: 'امور مالی', order: 97, permission: 'portal.access' },
+  { key: 'portal-drivers', title: 'رانندگان من', icon: 'Truck', path: '/portal/drivers', section: 'حمل و نقل', order: 98, permission: 'portal.access' },
+  { key: 'portal-driver-reports', title: 'گزارشات رانندگان', icon: 'BarChart3', path: '/portal/driver-reports', section: 'حمل و نقل', order: 99, permission: 'portal.access' },
   { key: 'users', title: 'مدیریت کاربران', icon: 'Users', path: '/users', section: 'مدیریت دسترسی', order: 50, permission: 'users.list' },
   { key: 'roles', title: 'مدیریت نقش‌ها', icon: 'ShieldCheck', path: '/roles', section: 'مدیریت دسترسی', order: 51, permission: 'roles.list' },
   { key: 'user-roles', title: 'اختصاص نقش به کاربران', icon: 'UserCog', path: '/user-roles', section: 'مدیریت دسترسی', order: 52, permission: 'users.assignRoles' },
@@ -55,6 +60,7 @@ const MENUS = [
   // { key: 'countries', title: 'کشورها', icon: 'Globe', path: '/countries', section: 'اطلاعات پایه', order: 72, permission: 'countries.list' },
   // { key: 'provinces', title: 'استان‌ها', icon: 'Map', path: '/provinces', section: 'اطلاعات پایه', order: 73, permission: 'provinces.list' },
   // { key: 'cities', title: 'شهرها', icon: 'Building2', path: '/cities', section: 'اطلاعات پایه', order: 74, permission: 'cities.list' },
+  { key: 'vehicle-types', title: 'انواع خودرو', icon: 'Car', path: '/vehicle-types', section: 'اطلاعات پایه', order: 75, permission: 'vehicle-types.list' },
   { key: 'settings', title: 'تنظیمات سیستم', icon: 'Settings', path: '/settings', section: 'سیستم', order: 80, permission: 'settings.update' },
   { key: 'audit-logs', title: 'گزارش عملیات (Audit Log)', icon: 'History', path: '/audit-logs', section: 'سیستم', order: 81, permission: 'audit.list' },
 ]
@@ -91,6 +97,10 @@ const PERMISSIONS = [
   { key: 'cities.create', method: 'POST', path: '/api/cities', title: 'ایجاد شهر', group: 'اطلاعات پایه' },
   { key: 'cities.update', method: 'PUT', path: '/api/cities/:id', title: 'ویرایش شهر', group: 'اطلاعات پایه' },
   { key: 'cities.delete', method: 'DELETE', path: '/api/cities/:id', title: 'حذف شهر', group: 'اطلاعات پایه' },
+  { key: 'vehicle-types.list', method: 'GET', path: '/api/vehicle-types', title: 'لیست انواع خودرو', group: 'اطلاعات پایه' },
+  { key: 'vehicle-types.create', method: 'POST', path: '/api/vehicle-types', title: 'ایجاد نوع خودرو', group: 'اطلاعات پایه' },
+  { key: 'vehicle-types.update', method: 'PUT', path: '/api/vehicle-types/:id', title: 'ویرایش نوع خودرو', group: 'اطلاعات پایه' },
+  { key: 'vehicle-types.delete', method: 'DELETE', path: '/api/vehicle-types/:id', title: 'حذف نوع خودرو', group: 'اطلاعات پایه' },
 
   { key: 'product-groups.list', method: 'GET', path: '/api/product-groups', title: 'لیست گروه‌های کالا', group: 'کالا و قیمت' },
   { key: 'product-groups.create', method: 'POST', path: '/api/product-groups', title: 'ایجاد گروه کالا', group: 'کالا و قیمت' },
@@ -232,6 +242,24 @@ async function seedBaseInfo() {
   console.log(`✔ Base info created  →  1 country, ${Object.keys(IRAN_PROVINCES).length} provinces, ${cityCount} cities`)
 }
 
+const VEHICLE_TYPES = [
+  { name: 'تریلی', isDefault: true },
+  { name: 'ده‌چرخ', isDefault: false },
+  { name: 'کامیون', isDefault: false },
+  { name: 'کامیونت', isDefault: false },
+  { name: 'وانت', isDefault: false },
+]
+
+/** Creates the default vehicle types once; later edits by admins are preserved. */
+async function seedVehicleTypes() {
+  if ((await prisma.vehicleType.count()) > 0) {
+    console.log('ℹ Vehicle types already exist, skipped.')
+    return
+  }
+  await prisma.vehicleType.createMany({ data: VEHICLE_TYPES })
+  console.log(`✔ Vehicle types created  →  ${VEHICLE_TYPES.length} types (default: تریلی)`)
+}
+
 async function main() {
   for (const permission of PERMISSIONS) {
     await prisma.permission.upsert({ where: { key: permission.key }, update: permission, create: permission })
@@ -344,6 +372,7 @@ async function main() {
   }
 
   await seedBaseInfo()
+  await seedVehicleTypes()
 
   console.log('✔ Seed completed')
 }

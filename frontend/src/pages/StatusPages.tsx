@@ -1,7 +1,8 @@
-import { Link } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Compass, ShieldAlert } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
+import { useIsBuyer } from '@/hooks/useIsBuyer'
 
 function StatusPage({ code, title, description, icon: Icon }: { code: string; title: string; description: string; icon: typeof Compass }) {
   return (
@@ -22,6 +23,8 @@ function StatusPage({ code, title, description, icon: Icon }: { code: string; ti
 }
 
 export function ForbiddenPage() {
+  const isBuyer = useIsBuyer()
+  if (isBuyer) return <Navigate to="/portal/dashboard" replace />
   return <StatusPage code="۴۰۳" icon={ShieldAlert} title="دسترسی غیرمجاز" description="شما به این صفحه دسترسی ندارید. در صورت نیاز با مدیر سیستم تماس بگیرید." />
 }
 

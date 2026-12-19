@@ -7,6 +7,9 @@ import { Sidebar } from './Sidebar'
 import { Breadcrumb, type Crumb } from '@/components/ui/Breadcrumb'
 import { useAuth } from '@/context/AuthContext'
 import { useIsBuyer } from '@/hooks/useIsBuyer'
+import { usePortalCart } from '@/hooks/usePortalCart'
+import { findMenuForPath } from '@/lib/menu'
+import { withPortalCartMenu } from '@/lib/portalCart'
 import { cn } from '@/lib/utils'
 
 const STATIC_CRUMBS: Record<string, Crumb[]> = {
@@ -25,11 +28,13 @@ export function AppLayout() {
   const navigate = useNavigate()
   const { user } = useAuth()
   const isBuyer = useIsBuyer()
+  const { hasItems } = usePortalCart()
   const closeMenu = useCallback(() => setMenuOpen(false), [])
+  const menus = useMemo(() => withPortalCartMenu(user?.menus ?? [], isBuyer && hasItems), [user?.menus, isBuyer, hasItems])
 
   const menu = useMemo(
-    () => user?.menus.find((m) => location.pathname === m.path || location.pathname.startsWith(`${m.path}/`)),
-    [location.pathname, user?.menus],
+    () => findMenuForPath(menus, location.pathname),
+    [location.pathname, menus],
   )
 
   const crumbs = useMemo<Crumb[]>(() => {

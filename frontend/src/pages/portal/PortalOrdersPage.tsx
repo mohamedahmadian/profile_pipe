@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ChevronLeft, ClipboardList, Plus, ShoppingCart } from 'lucide-react'
+import { BarChart3, ChevronLeft, ClipboardList, Plus, ShoppingCart } from 'lucide-react'
 import { portalOrdersApi } from '@/api/services'
 import { OrderStatusBadge } from '@/components/orders/OrderStepper'
 import { DataTable, type Column } from '@/components/table/DataTable'
@@ -111,11 +111,18 @@ export default function PortalOrdersPage() {
         title="سفارش‌های من"
         description="وضعیت هر سفارش را از ثبت تا خروج بار دنبال کنید"
         actions={
-          <Link to="/portal/orders/new" className="max-sm:w-full">
-            <Button icon={<Plus className="size-4" />} className="max-sm:w-full">
-              سفارش جدید
-            </Button>
-          </Link>
+          <div className="flex flex-wrap gap-2 max-sm:w-full">
+            <Link to="/portal/order-reports" className="max-sm:flex-1">
+              <Button variant="secondary" icon={<BarChart3 className="size-4" />} className="max-sm:w-full">
+                گزارش سفارش‌ها
+              </Button>
+            </Link>
+            <Link to="/portal/orders/new" className="max-sm:flex-1">
+              <Button icon={<Plus className="size-4" />} className="max-sm:w-full">
+                سفارش جدید
+              </Button>
+            </Link>
+          </div>
         }
       />
       {wide ? <OrdersTable /> : <OrdersCards />}

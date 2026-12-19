@@ -1,14 +1,19 @@
 import { useEffect, useMemo, useState } from 'react'
-import { NavLink, useLocation } from 'react-router-dom'
+import { Link, NavLink, useLocation } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ChevronDown, Search, SearchX, X } from 'lucide-react'
 import { BrandLogo } from './Brand'
 import { Avatar } from '@/components/ui/Card'
+import { Badge } from '@/components/ui/Feedback'
 import { useAuth } from '@/context/AuthContext'
 import { useSettings } from '@/context/SettingsContext'
 import { useIsBuyer } from '@/hooks/useIsBuyer'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
+import { usePortalCart } from '@/hooks/usePortalCart'
 import { getIcon } from '@/lib/icons'
+import { isMenuActive } from '@/lib/menu'
+import { withPortalCartMenu } from '@/lib/portalCart'
+import { formatNumber } from '@/lib/format'
 import { assetUrl, cn } from '@/lib/utils'
 import type { MenuItem } from '@/types'
 
@@ -42,23 +47,24 @@ export function Sidebar({ open, onClose }: SidebarProps) {
   const [collapsed, setCollapsed] = useState<string[]>(loadCollapsed)
   const isDesktop = useMediaQuery('(min-width: 1024px)')
   const isBuyer = useIsBuyer()
+  const { hasItems, itemCount } = usePortalCart()
+  const menus = useMemo(() => withPortalCartMenu(user?.menus ?? [], isBuyer && hasItems), [user?.menus, isBuyer, hasItems])
 
   const searching = query.trim().length > 0
 
   const sections = useMemo<Section[]>(() => {
     const term = query.trim().toLowerCase()
     const map = new Map<string, Section>()
-    for (const item of user?.menus ?? []) {
+    for (const item of menus) {
       if (term && !item.title.toLowerCase().includes(term) && !item.section.toLowerCase().includes(term)) continue
-      // Buyers get one flat list: the panel name is not a group they need to open.
-      const sectionTitle = isBuyer ? '' : item.section
+      const sectionTitle = item.section
       const section = map.get(sectionTitle) ?? { title: sectionTitle, order: item.order, items: [] }
       section.order = Math.min(section.order, item.order)
       section.items.push(item)
       map.set(sectionTitle, section)
     }
     return [...map.values()].sort((a, b) => a.order - b.order)
-  }, [user?.menus, query, isBuyer])
+  }, [menus, query])
 
   const toggleSection = (title: string) => {
     setCollapsed((prev) => {
@@ -113,10 +119,14 @@ export function Sidebar({ open, onClose }: SidebarProps) {
       >
         {/* Brand */}
         <div className="flex items-center gap-3 px-5 pb-3 pt-5">
-          <BrandLogo />
+          {isBuyer && user ? (
+            <Avatar name={user.fullName} src={assetUrl(user.avatarUrl)} size={40} className="rounded-xl" />
+          ) : (
+            <BrandLogo />
+          )}
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[15px] font-extrabold text-fg">{settings.projectName}</p>
-            <p className="truncate text-[11px] text-muted">{isBuyer ? 'پنل خریدار' : 'پنل مدیریت'}</p>
+            <p className="truncate text-[15px] font-extrabold text-fg">{isBuyer ? 'پنل کاربری' : settings.projectName}</p>
+            <p className="truncate text-[11px] text-muted">{isBuyer ? (user?.fullName ?? '') : 'پنل مدیریت'}</p>
           </div>
           <button
             type="button"
@@ -198,43 +208,44 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                       >
                         {section.items.map((item) => {
                           const Icon = getIcon(item.icon)
+                          const isActive = isMenuActive(item.path, location.pathname, menus)
                           return (
                             <li key={item.id}>
-                              <NavLink
+                              <Link
                                 to={item.path}
-                                className={({ isActive }) =>
-                                  cn(
-                                    'group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13.5px] font-medium transition-all duration-200',
-                                    isActive
-                                      ? 'bg-primary-soft text-primary'
-                                      : 'text-fg/80 hover:bg-surface-2 hover:text-primary',
-                                  )
-                                }
-                              >
-                                {({ isActive }) => (
-                                  <>
-                                    {isActive && (
-                                      <motion.span
-                                        layoutId="sidebar-active"
-                                        className="bg-brand-gradient absolute inset-y-2 -start-3 w-1 rounded-e-full"
-                                        transition={{ type: 'spring', stiffness: 400, damping: 32 }}
-                                        aria-hidden
-                                      />
-                                    )}
-                                    <span
-                                      className={cn(
-                                        'flex size-8 shrink-0 items-center justify-center rounded-lg transition-all duration-200',
-                                        isActive
-                                          ? 'bg-brand-gradient text-white shadow-[0_6px_14px_-6px_rgb(99_102_241/0.9)]'
-                                          : 'bg-surface-2 text-muted group-hover:bg-primary-soft group-hover:text-primary',
-                                      )}
-                                    >
-                                      <Icon className="size-[18px]" strokeWidth={1.9} aria-hidden />
-                                    </span>
-                                    <span className="truncate">{item.title}</span>
-                                  </>
+                                aria-current={isActive ? 'page' : undefined}
+                                className={cn(
+                                  'group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13.5px] font-medium transition-all duration-200',
+                                  isActive
+                                    ? 'bg-primary-soft text-primary'
+                                    : 'text-fg/80 hover:bg-surface-2 hover:text-primary',
                                 )}
-                              </NavLink>
+                              >
+                                {isActive && (
+                                  <motion.span
+                                    layoutId="sidebar-active"
+                                    className="bg-brand-gradient absolute inset-y-2 -start-3 w-1 rounded-e-full"
+                                    transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+                                    aria-hidden
+                                  />
+                                )}
+                                <span
+                                  className={cn(
+                                    'flex size-8 shrink-0 items-center justify-center rounded-lg transition-all duration-200',
+                                    isActive
+                                      ? 'bg-brand-gradient text-white shadow-[0_6px_14px_-6px_rgb(99_102_241/0.9)]'
+                                      : 'bg-surface-2 text-muted group-hover:bg-primary-soft group-hover:text-primary',
+                                  )}
+                                >
+                                  <Icon className="size-[18px]" strokeWidth={1.9} aria-hidden />
+                                </span>
+                                <span className="truncate">{item.title}</span>
+                                {item.key === 'portal-cart' && (
+                                  <Badge className="ms-auto" tone="primary">
+                                    {formatNumber(itemCount)}
+                                  </Badge>
+                                )}
+                              </Link>
                             </li>
                           )
                         })}

@@ -47,3 +47,14 @@ export class CityDto {
   @IsBoolean({ message: 'وضعیت معتبر نیست' })
   isActive: boolean = true
 }
+
+export class VehicleTypeDto {
+  @RequiredText('نام نوع خودرو', { max: 60 })
+  name!: string
+
+  @IsBoolean({ message: 'وضعیت پیش‌فرض معتبر نیست' })
+  isDefault: boolean = false
+
+  @IsBoolean({ message: 'وضعیت معتبر نیست' })
+  isActive: boolean = true
+}

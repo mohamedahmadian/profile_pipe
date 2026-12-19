@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/Field'
 import { useAuth } from '@/context/AuthContext'
 import { useSettings } from '@/context/SettingsContext'
 import { useTheme } from '@/context/ThemeContext'
+import { LOGIN_OTP_ENABLED } from '@/lib/authFlags'
 import { applyServerErrors } from '@/lib/forms'
 
 const schema = z.object({
@@ -37,6 +38,8 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [mode, setMode] = useState<'login' | 'register'>('login')
+  /** Kept so the SMS login step can be turned back on with LOGIN_OTP_ENABLED. */
+  const [loginOtp, setLoginOtp] = useState('')
 
   const {
     register,
@@ -212,6 +215,16 @@ export default function LoginPage() {
                 رمز عبور را فراموش کرده‌اید؟
               </Link>
             </div>
+            {LOGIN_OTP_ENABLED && (
+              <Input
+                label="کد تأیید"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                value={loginOtp}
+                onChange={(e) => setLoginOtp(e.target.value)}
+              />
+            )}
             <Button type="submit" size="lg" className="w-full" loading={isSubmitting}>
               ورود به پنل
             </Button>

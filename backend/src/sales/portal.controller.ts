@@ -45,10 +45,22 @@ export class PortalController {
     return ok(await this.portal.ledger(user))
   }
 
+  @Get('payments')
+  @RequirePermissions('portal.access')
+  async payments(@CurrentUser() user: AuthUser, @Query() query: RawQuery) {
+    return ok(await this.portal.listPayments(user, query))
+  }
+
+  @Get('product-groups')
+  @RequirePermissions('portal.access')
+  async productGroups() {
+    return ok(await this.portal.productGroups())
+  }
+
   @Get('products')
   @RequirePermissions('portal.access')
-  async products() {
-    return ok(await this.portal.products())
+  async products(@Query() query: RawQuery) {
+    return ok(await this.portal.products(query))
   }
 
   @Get('products/:id/history')
@@ -58,6 +70,18 @@ export class PortalController {
   }
 
   // ---------------------------------------------------------------- orders
+
+  @Get('order-reports')
+  @RequirePermissions('portal.access')
+  async orderReports(@CurrentUser() user: AuthUser, @Query() query: RawQuery) {
+    return ok(await this.portal.orderReports(user, query))
+  }
+
+  @Get('payment-reports')
+  @RequirePermissions('portal.access')
+  async paymentReports(@CurrentUser() user: AuthUser, @Query() query: RawQuery) {
+    return ok(await this.portal.paymentReports(user, query))
+  }
 
   @Get('orders')
   @RequirePermissions('portal.access')
@@ -213,10 +237,30 @@ export class PortalController {
 
   // ---------------------------------------------------------------- my drivers
 
+  @Get('driver-reports')
+  @RequirePermissions('portal.access')
+  async driverReports(@CurrentUser() user: AuthUser, @Query() query: RawQuery) {
+    return ok(await this.portal.driverReports(user, query))
+  }
+
   @Get('drivers')
   @RequirePermissions('portal.access')
   async drivers(@CurrentUser() user: AuthUser) {
     return ok(await this.portal.listDrivers(user))
+  }
+
+  @Get('drivers/:id/orders')
+  @RequirePermissions('portal.access')
+  async driverOrders(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query() query: RawQuery) {
+    const driver = await this.portal.getDriver(user, id)
+    const customer = await this.portal.customerOf(user)
+    return ok(await this.orders.list({ ...query, driverId: driver.id }, customer.id))
+  }
+
+  @Get('drivers/:id')
+  @RequirePermissions('portal.access')
+  async driver(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return ok(await this.portal.getDriver(user, id))
   }
 
   @Post('drivers')

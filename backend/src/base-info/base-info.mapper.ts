@@ -36,6 +36,24 @@ export function toProvinceDto(p: Prisma.ProvinceGetPayload<{ include: typeof pro
   }
 }
 
+export function toVehicleTypeDto(v: {
+  id: string
+  name: string
+  isDefault: boolean
+  isActive: boolean
+  createdAt: Date
+  updatedAt: Date
+}) {
+  return {
+    id: v.id,
+    name: v.name,
+    isDefault: v.isDefault,
+    isActive: v.isActive,
+    createdAt: v.createdAt,
+    updatedAt: v.updatedAt,
+  }
+}
+
 export function toCityDto(c: Prisma.CityGetPayload<{ include: typeof cityInclude }>) {
   return {
     id: c.id,

@@ -85,9 +85,9 @@ export function PaymentModal({ open, onClose, order, mode, canApprove, payment }
     <ActionFormModal<Values, OrderDetail | GatewayStart>
       open={open}
       onClose={onClose}
-      title={editing ? 'ویرایش پرداخت' : extra ? 'پرداخت مبلغ مانده' : 'ثبت پرداخت'}
+      title={editing ? 'ویرایش پرداخت' : extra ? 'پرداخت مبلغ مانده' : 'پرداخت سفارش'}
       description={`سفارش شماره ${order.number.toLocaleString('fa-IR')} · مانده قابل پرداخت: ${formatRial(remaining)}`}
-      submitLabel={editing ? 'ذخیره تغییرات' : online ? 'پرداخت آنلاین' : 'ثبت پرداخت'}
+      submitLabel={editing ? 'ذخیره تغییرات' : online ? 'پرداخت آنلاین' : 'پرداخت سفارش'}
       schema={schema}
       defaultValues={{
         method: payment?.method === 'CASH_CHEQUE' ? 'CASH_CHEQUE' : 'RECEIPT',

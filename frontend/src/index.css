@@ -186,23 +186,21 @@ button:not(:disabled),
   }
 }
 
-/* Order lines whose exact weight differs from the approximate one. */
-.weight-diff {
-  animation: weight-blink 0.9s ease-in-out infinite;
+/* Difference badge under the exact weight: slow fade-in. */
+.weight-diff-badge {
+  animation: weight-diff-fade 1.6s ease-out both;
 }
-@keyframes weight-blink {
-  0%,
-  100% {
-    background-color: var(--primary-soft);
+@keyframes weight-diff-fade {
+  from {
+    opacity: 0;
   }
-  50% {
-    background-color: color-mix(in srgb, var(--primary) 22%, var(--primary-soft));
+  to {
+    opacity: 1;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .weight-diff {
+  .weight-diff-badge {
     animation: none;
-    background-color: var(--primary-soft);
   }
 }
 

@@ -3,12 +3,13 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { toast } from 'sonner'
-import { KeyRound, Lock, MessageSquareText, Smartphone, User } from 'lucide-react'
+import { Eye, EyeOff, KeyRound, Lock, MessageSquareText, Smartphone, User } from 'lucide-react'
 import { getErrorMessage } from '@/api/client'
 import { authApi } from '@/api/services'
 import { Button } from '@/components/ui/Button'
 import { Input, Select } from '@/components/ui/Field'
 import { useAuth } from '@/context/AuthContext'
+import { REGISTER_OTP_ENABLED } from '@/lib/authFlags'
 import { applyServerErrors } from '@/lib/forms'
 import { toLatinDigits } from '@/lib/format'
 import { mobileRule, PASSWORD_HINT, passwordRule, requiredText } from '@/lib/validation'
@@ -43,6 +44,8 @@ export function RegisterForm() {
   const [cooldown, setCooldown] = useState(0)
   const [resending, setResending] = useState(false)
   const [devCode, setDevCode] = useState<string | null>(null)
+  const [showPassword, setShowPassword] = useState(false)
+  const [showConfirm, setShowConfirm] = useState(false)
 
   const detailsForm = useForm<DetailsValues>({
     resolver: zodResolver(detailsSchema),
@@ -67,6 +70,16 @@ export function RegisterForm() {
 
   const onDetails = detailsForm.handleSubmit(async (values) => {
     try {
+      if (!REGISTER_OTP_ENABLED) {
+        const me = await registerCustomer({
+          type: values.type,
+          name: values.name,
+          phone: values.phone,
+          password: values.password,
+        })
+        toast.success(`خوش آمدید ${me.fullName}`)
+        return
+      }
       await sendCode(values.phone)
       setDetails(values)
       codeForm.reset({ code: '' })
@@ -107,7 +120,18 @@ export function RegisterForm() {
     }
   })
 
-  if (details) {
+  const passwordToggle = (shown: boolean, setShown: (fn: (v: boolean) => boolean) => void) => (
+    <button
+      type="button"
+      onClick={() => setShown((v) => !v)}
+      aria-label={shown ? 'پنهان کردن رمز عبور' : 'نمایش رمز عبور'}
+      className="flex size-8 items-center justify-center rounded-lg text-muted transition hover:bg-primary-soft hover:text-primary"
+    >
+      {shown ? <EyeOff className="size-[18px]" /> : <Eye className="size-[18px]" />}
+    </button>
+  )
+
+  if (REGISTER_OTP_ENABLED && details) {
     return (
       <form onSubmit={onRegister} noValidate className="space-y-5">
         {devCode ? (
@@ -186,10 +210,11 @@ export function RegisterForm() {
       <Input
         label="رمز عبور"
         required
-        type="password"
+        type={showPassword ? 'text' : 'password'}
         autoComplete="new-password"
         hint={PASSWORD_HINT}
         startIcon={<Lock className="size-[18px]" />}
+        endAdornment={passwordToggle(showPassword, setShowPassword)}
         error={errors.password?.message}
         {...ltr}
         {...detailsForm.register('password')}
@@ -197,9 +222,10 @@ export function RegisterForm() {
       <Input
         label="تکرار رمز عبور"
         required
-        type="password"
+        type={showConfirm ? 'text' : 'password'}
         autoComplete="new-password"
         startIcon={<Lock className="size-[18px]" />}
+        endAdornment={passwordToggle(showConfirm, setShowConfirm)}
         error={errors.confirm?.message}
         {...ltr}
         {...detailsForm.register('confirm')}
@@ -208,10 +234,10 @@ export function RegisterForm() {
         type="submit"
         size="lg"
         className="w-full"
-        icon={<MessageSquareText className="size-4" />}
+        icon={REGISTER_OTP_ENABLED ? <MessageSquareText className="size-4" /> : undefined}
         loading={detailsForm.formState.isSubmitting}
       >
-        ارسال کد تأیید
+        {REGISTER_OTP_ENABLED ? 'ارسال کد تأیید' : 'ثبت‌نام و ورود'}
       </Button>
     </form>
   )

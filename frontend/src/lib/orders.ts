@@ -9,6 +9,10 @@ export const exactWeightKg = (item: Pick<OrderItemRecord, 'weighing' | 'actualWe
 export const weightDiffers = (item: Pick<OrderItemRecord, 'weighing' | 'actualWeightKg' | 'approxWeightKg'>) =>
   Math.abs(exactWeightKg(item) - item.approxWeightKg) > 0.0005
 
+/** Absolute difference (kg) between the exact and approximate weights of a line. */
+export const weightDiffAbsKg = (item: Pick<OrderItemRecord, 'weighing' | 'actualWeightKg' | 'approxWeightKg'>) =>
+  Math.abs(exactWeightKg(item) - item.approxWeightKg)
+
 /** Weight difference (kg) between the exact and approximate weights of the whole order. */
 function weightDiffKg(items: OrderItemRecord[]) {
   const net = items.reduce((s, i) => s + (exactWeightKg(i) - i.approxWeightKg), 0)
@@ -87,7 +91,7 @@ export const DRIVER_STATUS_META: Record<DriverStatus, { title: string; tone: Ton
 export function buyerHint(order: Pick<OrderDetail, 'status' | 'balance' | 'drivers' | 'items'>) {
   switch (order.status) {
     case 'AWAITING_PAYMENT':
-      return 'برای صدور حواله، مبلغ پیش‌فاکتور را از طریق درگاه آنلاین پرداخت کنید یا فیش پرداخت را ثبت نمایید.'
+      return 'برای صدور حواله، لطفاً نسبت به پرداخت مبلغ پیش‌فاکتور اقدام نمایید. شما می‌توانید به‌صورت آنلاین این مبلغ را پرداخت نموده یا از طریق بارگذاری فیش بانکی، پرداخت خود را تکمیل نمایید.'
     case 'PAYMENT_REVIEW':
       return 'پرداخت شما ثبت شد. پس از تایید واحد مالی، حواله صادر می‌شود.'
     case 'REMITTANCE_ISSUED':

@@ -11,6 +11,7 @@ import { AuthUserService } from './auth-user.service'
 import { toMeDto } from './auth.mapper'
 import type { RegisterCodeRequestDto, RegisterDto } from './dto/register.dto'
 import { TokenService } from './token.service'
+import { REGISTER_OTP_ENABLED } from './auth.constants'
 
 export const REGISTER_CODE_TTL_MS = 5 * 60_000
 export const REGISTER_RESEND_MS = 60_000
@@ -40,6 +41,7 @@ export class RegistrationService {
   }
 
   async requestCode(req: Request, dto: RegisterCodeRequestDto) {
+    if (!REGISTER_OTP_ENABLED) throw new ApiException(404, 'ارسال کد تأیید فعلاً غیرفعال است')
     const phone = this.mobileOrThrow(dto.phone, 'phone')
     if (await this.customers.isMobileTaken(phone)) {
       throw ApiException.validation({ phone: 'کاربری با این شماره موبایل قبلاً ثبت شده است؛ وارد شوید یا رمز عبور را بازیابی کنید' })
@@ -98,21 +100,23 @@ export class RegistrationService {
 
   async register(req: Request, dto: RegisterDto) {
     const phone = this.mobileOrThrow(dto.phone, 'phone')
-    const invalid = ApiException.validation({ code: 'کد تأیید نادرست یا منقضی شده است' })
+    if (REGISTER_OTP_ENABLED) {
+      const invalid = ApiException.validation({ code: 'کد تأیید نادرست یا منقضی شده است' })
 
-    const latest = await this.prisma.registrationCode.findFirst({
-      where: { phone, expiresAt: { gt: new Date() } },
-      orderBy: { createdAt: 'desc' },
-    })
-    if (!latest) throw invalid
-    if (latest.attempts >= MAX_WRONG_ATTEMPTS) {
-      throw ApiException.validation({ code: 'تعداد تلاش‌های ناموفق زیاد بود؛ کد جدید دریافت کنید' })
-    }
-    const expected = Buffer.from(latest.codeHash)
-    const actual = Buffer.from(hashCode(phone, dto.code))
-    if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
-      await this.prisma.registrationCode.update({ where: { id: latest.id }, data: { attempts: { increment: 1 } } })
-      throw invalid
+      const latest = await this.prisma.registrationCode.findFirst({
+        where: { phone, expiresAt: { gt: new Date() } },
+        orderBy: { createdAt: 'desc' },
+      })
+      if (!latest) throw invalid
+      if (latest.attempts >= MAX_WRONG_ATTEMPTS) {
+        throw ApiException.validation({ code: 'تعداد تلاش‌های ناموفق زیاد بود؛ کد جدید دریافت کنید' })
+      }
+      const expected = Buffer.from(latest.codeHash)
+      const actual = Buffer.from(hashCode(phone, dto.code ?? ''))
+      if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
+        await this.prisma.registrationCode.update({ where: { id: latest.id }, data: { attempts: { increment: 1 } } })
+        throw invalid
+      }
     }
 
     const { customer, userId } = await this.customers.register({
@@ -121,7 +125,7 @@ export class RegistrationService {
       phone,
       password: dto.password,
     })
-    await this.prisma.registrationCode.deleteMany({ where: { phone } })
+    if (REGISTER_OTP_ENABLED) await this.prisma.registrationCode.deleteMany({ where: { phone } })
 
     const authUser = await this.authUsers.load(userId)
     await this.audit.write(req, {

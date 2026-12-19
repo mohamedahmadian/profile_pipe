@@ -21,7 +21,8 @@ export function RequireAuth({ children }: { children: ReactNode }) {
 }
 
 /**
- * Renders the page only when the user holds the permission(s); otherwise shows the 403 page.
+ * Renders the page only when the user holds the permission(s); otherwise shows the 403 page
+ * (buyers are sent to the portal dashboard instead).
  * `permission` accepts one key or a list (all required, or any one with `mode="any"`).
  */
 export function ProtectedRoute({

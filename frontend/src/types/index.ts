@@ -155,6 +155,15 @@ export interface CityRecord {
   updatedAt: string
 }
 
+export interface VehicleTypeRecord {
+  id: string
+  name: string
+  isDefault: boolean
+  isActive: boolean
+  createdAt: string
+  updatedAt: string
+}
+
 export type SmsStatus = 'LOGGED' | 'SENT' | 'FAILED'
 
 export interface SmsLogRecord {
@@ -498,6 +507,24 @@ export interface PaymentQueueRecord {
   createdAt: string
 }
 
+/** One payment of the signed-in buyer, listed on «پرداختی‌ها». */
+export interface PortalPaymentRecord {
+  id: string
+  orderId: string
+  orderNumber: number
+  remittanceNumber: string | null
+  orderPayable: number
+  kind: 'PREPAY' | 'EXTRA'
+  method: PaymentMethod
+  amount: number
+  status: PaymentStatus
+  referenceNo: string | null
+  receiptUrl: string | null
+  description: string | null
+  reviewNote: string | null
+  createdAt: string
+}
+
 export interface OrderDriverQueueRecord {
   id: string
   orderId: string
@@ -521,6 +548,8 @@ export interface SavedDriver {
   phone: string
   plate: string
   vehicleType: string | null
+  /** Distinct orders this driver was assigned to (buyer panel list). */
+  tripCount?: number
   /** Only on the staff lookup (staff see the drivers of every customer). */
   customerName?: string
 }
@@ -541,11 +570,20 @@ export interface PortalProduct {
   orderable: boolean
 }
 
+export interface PortalProductGroup {
+  id: string
+  name: string
+}
+
 export interface PortalMe {
   id: string
   type: CustomerType
   name: string
   phone: string
+  nationalId: string | null
+  economicCode: string | null
+  postalCode: string | null
+  address: string | null
   balance: number
 }
 
@@ -635,6 +673,109 @@ export interface ReceivablesReport {
 export interface DriversReport extends ReportPeriod {
   totals: { total: number; approved: number; rejected: number; pending: number }
   daily: { day: string; total: number; approved: number; rejected: number; pending: number }[]
+}
+
+/** Buyer-panel report: the signed-in customer's own payments, with optional status / method filters. */
+export interface PortalPaymentReport extends ReportPeriod {
+  totals: {
+    count: number
+    amount: number
+    approvedCount: number
+    approvedAmount: number
+    pendingCount: number
+    pendingAmount: number
+    rejectedCount: number
+    rejectedAmount: number
+    avgAmount: number
+  }
+  daily: { day: string; count: number; amount: number; approvedAmount: number }[]
+  byStatus: { status: PaymentStatus; title: string; count: number; amount: number }[]
+  byMethod: { method: PaymentMethod; title: string; count: number; amount: number }[]
+  items: {
+    id: string
+    orderId: string
+    orderNumber: number
+    remittanceNumber: string | null
+    orderPayable: number
+    kind: string
+    method: PaymentMethod
+    amount: number
+    status: PaymentStatus
+    statusTitle: string
+    methodTitle: string
+    referenceNo: string | null
+    createdAt: string
+    paidAt: string | null
+  }[]
+}
+
+/** Buyer-panel report: the signed-in customer's own orders, with optional status / product filters. */
+export interface PortalOrderReport extends ReportPeriod {
+  totals: {
+    orders: number
+    completed: number
+    open: number
+    canceled: number
+    amount: number
+    paidAmount: number
+    remaining: number
+    weightKg: number
+    avgAmount: number
+    avgWeightKg: number
+    topProductName: string | null
+    topProductAmount: number
+  }
+  daily: { day: string; orders: number; amount: number; weightKg: number; completed: number }[]
+  byStatus: { status: OrderStatus; title: string; count: number; amount: number; weightKg: number }[]
+  byProduct: { productId: string; productName: string; groupId: string; groupName: string; orders: number; bundles: number; weightKg: number; amount: number }[]
+  byGroup: { groupId: string; groupName: string; orders: number; weightKg: number; amount: number }[]
+  items: {
+    id: string
+    number: number
+    status: OrderStatus
+    statusTitle: string
+    createdAt: string
+    amount: number
+    paidAmount: number
+    weightKg: number
+    itemsSummary: string[]
+    remittanceNumber: string | null
+  }[]
+}
+
+/** Buyer-panel report: performance of the signed-in customer's own drivers. */
+export interface PortalDriverReport extends ReportPeriod {
+  totals: {
+    drivers: number
+    trips: number
+    approved: number
+    rejected: number
+    pending: number
+    completed: number
+    active: number
+    weightKg: number
+    avgTrips: number
+    topDriverName: string | null
+    topDriverTrips: number
+  }
+  daily: { day: string; trips: number; approved: number; rejected: number; pending: number }[]
+  ranking: { id: string | null; name: string; plate: string; trips: number; weightKg: number }[]
+  byVehicleType: { type: string; trips: number; drivers: number }[]
+  items: {
+    id: string | null
+    name: string
+    plate: string
+    phone: string
+    vehicleType: string | null
+    trips: number
+    approved: number
+    rejected: number
+    pending: number
+    completed: number
+    active: number
+    weightKg: number
+    lastAt: string | null
+  }[]
 }
 
 export interface VehiclesReport extends ReportPeriod {

@@ -34,6 +34,13 @@ export function wantsPaging(query: RawQuery) {
   return Object.hasOwn(query, 'page') || Object.hasOwn(query, 'pageSize')
 }
 
+/** Comma-separated `ids` query (max 500). `null` when the param is absent. */
+export function queryIds(query: RawQuery): string[] | null {
+  if (!Object.hasOwn(query, 'ids')) return null
+  const raw = queryString(query, 'ids') ?? ''
+  return [...new Set(raw.split(',').map((id) => id.trim()).filter(Boolean))].slice(0, 500)
+}
+
 /**
  * Reads the standard list query string:
  * `page` (1-based), `pageSize`, `search`, `sortBy`, `sortDir` (asc | desc).

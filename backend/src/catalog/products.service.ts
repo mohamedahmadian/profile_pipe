@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common'
 import type { Prisma } from '@prisma/client'
 import { ApiException } from '../common/api-exception'
-import { parsePageQuery, queryString, resolveOrderBy, toPaged, wantsPaging, type RawQuery } from '../common/paging'
+import { parsePageQuery, queryIds, queryString, resolveOrderBy, toPaged, wantsPaging, type RawQuery } from '../common/paging'
 import type { AuditFn } from '../common/types'
 import { FilesService } from '../files/files.service'
 import { PrismaService } from '../prisma/prisma.service'
@@ -24,16 +24,19 @@ export class ProductsService {
 
   /**
    * Optional `?groupId=`. Without `page` returns every product (pickers); with `page` a paged result.
-   * `activeOnly` hides inactive products (used by the pricing page).
+   * `activeOnly` hides inactive products (pricing page, order wizard). `ids` returns those products.
    */
   async list(rawQuery: RawQuery, options: { activeOnly?: boolean } = {}) {
     const groupId = queryString(rawQuery, 'groupId')
+    const ids = queryIds(rawQuery)
+    const activeOnly = options.activeOnly || queryString(rawQuery, 'activeOnly') === 'true'
     const base: Prisma.ProductWhereInput = {
       ...(groupId ? { groupId } : {}),
-      ...(options.activeOnly ? { isActive: true, group: { isActive: true } } : {}),
+      ...(ids ? { id: { in: ids } } : {}),
+      ...(activeOnly ? { isActive: true, group: { isActive: true } } : {}),
     }
 
-    if (!wantsPaging(rawQuery)) {
+    if (ids || !wantsPaging(rawQuery)) {
       const products = await this.prisma.product.findMany({
         where: base,
         include: productInclude,

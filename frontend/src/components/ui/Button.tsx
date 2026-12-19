@@ -15,7 +15,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 const variants: Record<Variant, string> = {
   primary:
     'bg-brand-gradient text-white shadow-[0_6px_18px_-6px_rgb(99_102_241/0.7)] hover:brightness-110 hover:shadow-[0_8px_22px_-6px_rgb(99_102_241/0.8)] active:brightness-95',
-  secondary: 'bg-surface text-fg border border-line hover:bg-surface-2 hover:border-primary/40',
+  secondary: 'border border-primary/40 bg-primary-soft text-primary font-semibold hover:border-primary hover:bg-primary/15',
   ghost: 'text-muted hover:bg-primary-soft hover:text-primary',
   soft: 'bg-primary-soft text-primary hover:brightness-95',
   /** Tinted, bordered primary button: clearly a button, but quieter than `primary`. */

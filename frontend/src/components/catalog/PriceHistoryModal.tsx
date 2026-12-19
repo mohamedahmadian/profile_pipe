@@ -24,6 +24,34 @@ const RANGES = [
   { days: 365, label: 'سال' },
 ]
 
+/** Round step (1/2/5 × 10^n) so axis ticks stay on readable prices. */
+function niceStep(rough: number): number {
+  const safe = Math.max(rough, 1)
+  const mag = 10 ** Math.floor(Math.log10(safe))
+  const residual = safe / mag
+  const nice = residual <= 1 ? 1 : residual <= 2 ? 2 : residual <= 5 ? 5 : 10
+  return nice * mag
+}
+
+/** Domain and ticks from the real min/max so labels match the plotted prices (e.g. ۱۰٬۰۰۰٬۰۰۰). */
+function priceAxis(prices: number[]): { domain: [number, number]; ticks: number[] } {
+  const min = Math.min(...prices)
+  const max = Math.max(...prices)
+  const span = max - min
+  const pad = span === 0 ? Math.max(Math.round(Math.abs(min) * 0.08), 1) : span * 0.08
+  const rawMin = Math.max(0, min - pad)
+  const rawMax = max + pad
+  const step = niceStep((rawMax - rawMin) / 4)
+  let domainMin = Math.floor(rawMin / step) * step
+  let domainMax = Math.ceil(rawMax / step) * step
+  if (domainMin === min && min > 0) domainMin = Math.max(0, min - step)
+  if (domainMax === max) domainMax = max + step
+  if (domainMax <= domainMin) domainMax = domainMin + step
+  const ticks: number[] = []
+  for (let v = domainMin; v <= domainMax + step / 2; v += step) ticks.push(Math.round(v))
+  return { domain: [domainMin, domainMax], ticks }
+}
+
 interface Props {
   open: boolean
   onClose: () => void
@@ -57,6 +85,8 @@ export function PriceHistoryModal({ open, onClose, product, mode }: Props) {
     const last = prices[prices.length - 1]
     return { last, min: Math.min(...prices), max: Math.max(...prices), change: first ? ((last - first) / first) * 100 : 0 }
   }, [points])
+
+  const axis = useMemo(() => (stats ? priceAxis(points.map((p) => p.price)) : null), [points, stats])
 
   // Numeric history: newest first, each row compared with the price before it.
   const rows = useMemo(() => {
@@ -115,7 +145,7 @@ export function PriceHistoryModal({ open, onClose, product, mode }: Props) {
           <Skeleton className="h-64 rounded-2xl" />
         ) : error ? (
           <ErrorState error={error} onRetry={() => void refetch()} />
-        ) : points.length === 0 || !stats ? (
+        ) : points.length === 0 || !stats || !axis ? (
           <EmptyState icon={LineChartIcon} title="قیمتی ثبت نشده" description="برای این بازه سابقه قیمت وجود ندارد." />
         ) : (
           <>
@@ -206,12 +236,14 @@ export function PriceHistoryModal({ open, onClose, product, mode }: Props) {
                     minTickGap={32}
                   />
                   <YAxis
-                    domain={['dataMin - 1000', 'dataMax + 1000']}
-                    tickFormatter={(v: number) => formatNumber(v)}
+                    domain={axis.domain}
+                    ticks={axis.ticks}
+                    allowDecimals={false}
+                    tickFormatter={(v: number) => formatNumber(Math.round(v))}
                     tick={{ fill: 'var(--muted)', fontSize: 11 }}
                     tickLine={false}
                     axisLine={false}
-                    width={64}
+                    width={80}
                   />
                   <Tooltip
                     cursor={{ stroke: 'var(--primary)', strokeDasharray: 4 }}

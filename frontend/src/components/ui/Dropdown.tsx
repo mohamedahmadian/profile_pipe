@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { cn } from '@/lib/utils'
 
@@ -14,19 +15,50 @@ interface DropdownProps {
   label?: string
 }
 
+const VIEWPORT_MARGIN = 8
+const PANEL_GAP = 8
+
 export function Dropdown({ trigger, children, anchor = 'left', placement = 'bottom', panelClassName, label }: DropdownProps) {
-  const up = placement === 'top'
+  const preferUp = placement === 'top'
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const menuId = useId()
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null)
 
   const close = useCallback(() => setOpen(false), [])
+
+  const place = useCallback(() => {
+    const triggerEl = rootRef.current
+    const panel = panelRef.current
+    if (!triggerEl || !panel) return
+    const rect = triggerEl.getBoundingClientRect()
+    const width = panel.offsetWidth
+    const height = panel.offsetHeight
+    let left = anchor === 'left' ? rect.left : rect.right - width
+    left = Math.min(Math.max(VIEWPORT_MARGIN, left), Math.max(VIEWPORT_MARGIN, window.innerWidth - width - VIEWPORT_MARGIN))
+    const spaceBelow = window.innerHeight - rect.bottom - PANEL_GAP
+    const spaceAbove = rect.top - PANEL_GAP
+    const openUp = preferUp ? spaceAbove >= height || spaceAbove >= spaceBelow : spaceBelow < height && spaceAbove > spaceBelow
+    let top = openUp ? rect.top - height - PANEL_GAP : rect.bottom + PANEL_GAP
+    top = Math.min(Math.max(VIEWPORT_MARGIN, top), Math.max(VIEWPORT_MARGIN, window.innerHeight - height - VIEWPORT_MARGIN))
+    setPos({ top, left })
+  }, [anchor, preferUp])
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setPos(null)
+      return
+    }
+    place()
+  }, [open, place])
 
   useEffect(() => {
     if (!open) return
     const onPointerDown = (event: MouseEvent | TouchEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
+      const target = event.target as Node
+      if (rootRef.current?.contains(target) || panelRef.current?.contains(target)) return
+      setOpen(false)
     }
     const onKey = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -34,18 +66,26 @@ export function Dropdown({ trigger, children, anchor = 'left', placement = 'bott
         rootRef.current?.querySelector<HTMLElement>('[aria-haspopup]')?.focus()
       }
     }
+    const onScroll = (event: Event) => {
+      if (panelRef.current?.contains(event.target as Node)) return
+      place()
+    }
     document.addEventListener('mousedown', onPointerDown)
     document.addEventListener('touchstart', onPointerDown)
     document.addEventListener('keydown', onKey)
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', onScroll, true)
     // Move focus into the menu for keyboard users.
     const timer = window.setTimeout(() => panelRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus(), 30)
     return () => {
       document.removeEventListener('mousedown', onPointerDown)
       document.removeEventListener('touchstart', onPointerDown)
       document.removeEventListener('keydown', onKey)
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', onScroll, true)
       window.clearTimeout(timer)
     }
-  }, [open])
+  }, [open, place])
 
   const onMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const items = [...(panelRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? [])]
@@ -79,31 +119,31 @@ export function Dropdown({ trigger, children, anchor = 'left', placement = 'bott
           onClick: () => setOpen((v) => !v),
         },
       })}
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            ref={panelRef}
-            id={menuId}
-            role="menu"
-            aria-label={label}
-            onKeyDown={onMenuKeyDown}
-            initial={{ opacity: 0, y: up ? 8 : -8, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: up ? 6 : -6, scale: 0.97 }}
-            transition={{ duration: 0.16 }}
-            className={cn(
-              'absolute z-50 min-w-52 overflow-hidden rounded-2xl border border-line bg-surface p-1.5 shadow-pop',
-              up ? 'bottom-full mb-2' : 'top-full mt-2',
-              anchor === 'left'
-                ? cn('left-0', up ? 'origin-bottom-left' : 'origin-top-left')
-                : cn('right-0', up ? 'origin-bottom-right' : 'origin-top-right'),
-              panelClassName,
-            )}
-          >
-            {children({ close })}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {createPortal(
+        <AnimatePresence>
+          {open && (
+            <motion.div
+              ref={panelRef}
+              id={menuId}
+              role="menu"
+              aria-label={label}
+              onKeyDown={onMenuKeyDown}
+              style={pos ? { top: pos.top, left: pos.left } : { top: 0, left: 0 }}
+              initial={{ opacity: 0, y: preferUp ? 8 : -8, scale: 0.96 }}
+              animate={{ opacity: pos ? 1 : 0, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: preferUp ? 6 : -6, scale: 0.97 }}
+              transition={{ duration: 0.16 }}
+              className={cn(
+                'fixed z-[90] min-w-52 overflow-hidden rounded-2xl border border-line bg-surface p-1.5 shadow-pop',
+                panelClassName,
+              )}
+            >
+              {children({ close })}
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body,
+      )}
     </div>
   )
 }

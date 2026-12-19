@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useForm, type FieldErrors, type Resolver, type UseFormRegister } from 'react-hook-form'
+import { useForm, type Control, type FieldErrors, type Resolver, type UseFormRegister } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -11,62 +11,157 @@ import { Button } from '@/components/ui/Button'
 import { Skeleton } from '@/components/ui/Feedback'
 import { Input } from '@/components/ui/Field'
 import { Modal } from '@/components/ui/Modal'
-import { queryKeys } from '@/hooks/queries'
+import { SearchableSelectField, toOptions } from '@/components/ui/SearchableSelect'
+import { queryKeys, useVehicleTypes } from '@/hooks/queries'
 import { cn } from '@/lib/utils'
-import { mobileRule, optionalDigits, optionalText, plateRule, requiredText } from '@/lib/validation'
-import type { OrderDetail, OrderDriverRecord, SavedDriver } from '@/types'
+import { mobileRule, optionalDigits, optionalText, plateRule, requiredSelect, requiredText } from '@/lib/validation'
+import type { OrderDetail, OrderDriverRecord, SavedDriver, VehicleTypeRecord } from '@/types'
 import { ORDER_KEYS } from './keys'
 
-export const driverSchema = z.object({
-  name: requiredText('نام راننده', 100),
-  nationalId: optionalDigits('کد ملی راننده', 10, 10),
-  phone: mobileRule,
-  plate: plateRule,
-  vehicleType: optionalText(60),
-})
+/** Sentinel value of the "سایر" option; the typed name is stored on the driver. */
+export const OTHER_VEHICLE_TYPE = '__other__'
+
+export const driverSchema = z
+  .object({
+    name: requiredText('نام راننده', 100),
+    nationalId: optionalDigits('کد ملی راننده', 10, 10),
+    phone: mobileRule,
+    plate: plateRule,
+    vehicleTypeKey: requiredSelect('نوع خودرو را انتخاب کنید'),
+    vehicleTypeOther: optionalText(60),
+  })
+  .superRefine((v, ctx) => {
+    if (v.vehicleTypeKey === OTHER_VEHICLE_TYPE && !v.vehicleTypeOther) {
+      ctx.addIssue({ code: 'custom', path: ['vehicleTypeOther'], message: 'نوع خودرو را وارد کنید' })
+    }
+  })
 export type DriverValues = z.infer<typeof driverSchema>
 
-export const toDriverPayload = (v: DriverValues): DriverPayload => ({
+export const toDriverPayload = (v: DriverValues, types: VehicleTypeRecord[]): DriverPayload => ({
   name: v.name,
   nationalId: v.nationalId || null,
   phone: v.phone,
   plate: v.plate,
-  vehicleType: v.vehicleType || null,
+  vehicleType:
+    v.vehicleTypeKey === OTHER_VEHICLE_TYPE
+      ? v.vehicleTypeOther || null
+      : (types.find((t) => t.id === v.vehicleTypeKey)?.name ?? null),
 })
 
-export function DriverFields({ register, errors }: { register: UseFormRegister<DriverValues>; errors: FieldErrors<DriverValues> }) {
+export function driverFormDefaults(
+  driver: Pick<SavedDriver, 'name' | 'nationalId' | 'phone' | 'plate' | 'vehicleType'> | null,
+  types: VehicleTypeRecord[],
+): DriverValues {
+  const fallback = types.find((t) => t.isDefault)?.id ?? types[0]?.id ?? OTHER_VEHICLE_TYPE
+  if (!driver) return { name: '', nationalId: '', phone: '', plate: '', vehicleTypeKey: fallback, vehicleTypeOther: '' }
+  const match = driver.vehicleType ? types.find((t) => t.name === driver.vehicleType) : undefined
+  return {
+    name: driver.name,
+    nationalId: driver.nationalId ?? '',
+    phone: driver.phone,
+    plate: driver.plate,
+    vehicleTypeKey: match?.id ?? (driver.vehicleType ? OTHER_VEHICLE_TYPE : fallback),
+    vehicleTypeOther: match ? '' : (driver.vehicleType ?? ''),
+  }
+}
+
+export function DriverFields({
+  register,
+  control,
+  errors,
+  vehicleTypeKey,
+  types,
+}: {
+  register: UseFormRegister<DriverValues>
+  control: Control<DriverValues>
+  errors: FieldErrors<DriverValues>
+  vehicleTypeKey: string
+  types: VehicleTypeRecord[]
+}) {
   const ltr = { dir: 'ltr' as const, className: 'text-start' }
+  const options = [...toOptions(types), { value: OTHER_VEHICLE_TYPE, label: 'سایر' }]
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <Input label="نام و نام خانوادگی راننده" required autoComplete="off" error={errors.name?.message} {...register('name')} />
       <Input label="شماره موبایل راننده" required inputMode="tel" placeholder="09123456789" error={errors.phone?.message} {...ltr} {...register('phone')} />
       <Input label="شماره پلاک" required autoComplete="off" placeholder="مثلاً 12 ب 345 ایران 11" error={errors.plate?.message} {...register('plate')} />
       <Input label="کد ملی راننده" inputMode="numeric" error={errors.nationalId?.message} {...ltr} {...register('nationalId')} />
-      <Input
+      <SearchableSelectField
+        control={control}
+        name="vehicleTypeKey"
         label="نوع خودرو"
-        placeholder="مثلاً تریلی، ده‌چرخ"
+        required
+        options={options}
+        placeholder="انتخاب کنید..."
+        searchPlaceholder="جستجوی نوع خودرو..."
         wrapperClassName="sm:col-span-2"
-        error={errors.vehicleType?.message}
-        {...register('vehicleType')}
       />
+      {vehicleTypeKey === OTHER_VEHICLE_TYPE && (
+        <Input
+          label="نوع خودرو (سایر)"
+          required
+          placeholder="نوع خودرو را بنویسید"
+          wrapperClassName="sm:col-span-2"
+          error={errors.vehicleTypeOther?.message}
+          {...register('vehicleTypeOther')}
+        />
+      )}
     </div>
   )
 }
 
-export const emptyDriver: DriverValues = { name: '', nationalId: '', phone: '', plate: '', vehicleType: '' }
+export const emptyDriver: DriverValues = { name: '', nationalId: '', phone: '', plate: '', vehicleTypeKey: '', vehicleTypeOther: '' }
 
 /** Form with its own submit button, used inside the dialogs below. */
-function NewDriverForm({ onSubmit, loading, submitLabel, onCancel, defaults = emptyDriver }: {
-  onSubmit: (values: DriverValues) => void
+function NewDriverForm({
+  onSubmit,
+  loading,
+  submitLabel,
+  onCancel,
+  driver = null,
+}: {
+  onSubmit: (payload: DriverPayload) => void
   loading: boolean
   submitLabel: string
   onCancel: () => void
-  defaults?: DriverValues
+  driver?: Pick<SavedDriver, 'name' | 'nationalId' | 'phone' | 'plate' | 'vehicleType'> | null
 }) {
-  const form = useForm<DriverValues>({ resolver: zodResolver(driverSchema) as unknown as Resolver<DriverValues>, defaultValues: defaults })
+  const { data: types, isLoading } = useVehicleTypes()
+  const list = types ?? []
+  const form = useForm<DriverValues>({
+    resolver: zodResolver(driverSchema) as unknown as Resolver<DriverValues>,
+    defaultValues: emptyDriver,
+  })
+  const vehicleTypeKey = form.watch('vehicleTypeKey')
+
+  useEffect(() => {
+    if (!types) return
+    form.reset(driverFormDefaults(driver, types))
+  }, [types, driver, form])
+
+  if (isLoading) {
+    return (
+      <div className="space-y-3">
+        <Skeleton className="h-11 rounded-xl" />
+        <Skeleton className="h-11 rounded-xl" />
+        <Skeleton className="h-11 rounded-xl" />
+      </div>
+    )
+  }
+
   return (
-    <form noValidate onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-      <DriverFields register={form.register} errors={form.formState.errors} />
+    <form
+      noValidate
+      onSubmit={form.handleSubmit((values) => onSubmit(toDriverPayload(values, list)))}
+      className="space-y-4"
+    >
+      <DriverFields
+        register={form.register}
+        control={form.control}
+        errors={form.formState.errors}
+        vehicleTypeKey={vehicleTypeKey}
+        types={list}
+      />
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button variant="secondary" onClick={onCancel} disabled={loading}>
           انصراف
@@ -83,7 +178,7 @@ function NewDriverForm({ onSubmit, loading, submitLabel, onCancel, defaults = em
 export function SavedDriverModal({ open, onClose, driver }: { open: boolean; onClose: () => void; driver: SavedDriver | null }) {
   const queryClient = useQueryClient()
   const mutation = useMutation({
-    mutationFn: (values: DriverValues) => (driver ? portalApi.updateDriver(driver.id, toDriverPayload(values)) : portalApi.createDriver(toDriverPayload(values))),
+    mutationFn: (payload: DriverPayload) => (driver ? portalApi.updateDriver(driver.id, payload) : portalApi.createDriver(payload)),
     onSuccess: () => {
       toast.success(driver ? 'راننده ویرایش شد' : 'راننده به لیست شما اضافه شد')
       void queryClient.invalidateQueries({ queryKey: [...queryKeys.portal, 'drivers'] })
@@ -95,15 +190,11 @@ export function SavedDriverModal({ open, onClose, driver }: { open: boolean; onC
     <Modal open={open} onClose={onClose} size="md" title={driver ? 'ویرایش راننده' : 'افزودن راننده'} dismissible={!mutation.isPending}>
       {open && (
         <NewDriverForm
-          onSubmit={(v) => mutation.mutate(v)}
+          onSubmit={(payload) => mutation.mutate(payload)}
           loading={mutation.isPending}
           submitLabel={driver ? 'ذخیره تغییرات' : 'افزودن راننده'}
           onCancel={onClose}
-          defaults={
-            driver
-              ? { name: driver.name, nationalId: driver.nationalId ?? '', phone: driver.phone, plate: driver.plate, vehicleType: driver.vehicleType ?? '' }
-              : emptyDriver
-          }
+          driver={driver}
         />
       )}
     </Modal>
@@ -126,8 +217,8 @@ export function EditOrderDriverModal({
 }) {
   const queryClient = useQueryClient()
   const mutation = useMutation({
-    mutationFn: (values: DriverValues) =>
-      (mode === 'buyer' ? portalOrdersApi : ordersApi).updateDriver(order.id, driver!.id, toDriverPayload(values)),
+    mutationFn: (payload: DriverPayload) =>
+      (mode === 'buyer' ? portalOrdersApi : ordersApi).updateDriver(order.id, driver!.id, payload),
     onSuccess: () => {
       toast.success('راننده ویرایش شد و در انتظار تایید واحد رانندگان است')
       for (const key of ORDER_KEYS) void queryClient.invalidateQueries({ queryKey: key })
@@ -146,17 +237,11 @@ export function EditOrderDriverModal({
     >
       {open && driver && (
         <NewDriverForm
-          onSubmit={(v) => mutation.mutate(v)}
+          onSubmit={(payload) => mutation.mutate(payload)}
           loading={mutation.isPending}
           submitLabel="ذخیره تغییرات"
           onCancel={onClose}
-          defaults={{
-            name: driver.name,
-            nationalId: driver.nationalId ?? '',
-            phone: driver.phone,
-            plate: driver.plate,
-            vehicleType: driver.vehicleType ?? '',
-          }}
+          driver={driver}
         />
       )}
     </Modal>
@@ -235,7 +320,7 @@ export function AddDriverModal({ open, onClose, order, mode }: AddProps) {
     onError: (error) => toast.error(getErrorMessage(error)),
   })
   const addNew = useMutation({
-    mutationFn: (values: DriverValues) => api.addDriver(order.id, { driver: toDriverPayload(values) }),
+    mutationFn: (payload: DriverPayload) => api.addDriver(order.id, { driver: payload }),
     onSuccess: () => done('راننده تعیین شد و در انتظار تایید واحد رانندگان است'),
     onError: (error) => toast.error(getErrorMessage(error)),
   })
@@ -337,7 +422,7 @@ export function AddDriverModal({ open, onClose, order, mode }: AddProps) {
       >
         {open && creating && (
           <NewDriverForm
-            onSubmit={(v) => addNew.mutate(v)}
+            onSubmit={(payload) => addNew.mutate(payload)}
             loading={addNew.isPending}
             submitLabel="ثبت و تعیین راننده"
             onCancel={() => setCreating(false)}

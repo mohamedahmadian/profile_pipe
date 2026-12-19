@@ -176,6 +176,18 @@ export class OrdersController {
     return ok(await this.orders.reviewPayment(id, false, dto.note ?? null, staffActor(user), audit), 'پرداخت رد شد')
   }
 
+  @Post('payments/:id/revoke')
+  @RequirePermissions('payments.review')
+  @AuditAction('payments.revoke')
+  async revokePayment(
+    @Param('id') id: string,
+    @Body() dto: ReviewDto,
+    @CurrentUser() user: AuthUser,
+    @AuditContext() audit: AuditFn,
+  ) {
+    return ok(await this.orders.reviewPayment(id, false, dto.note ?? null, staffActor(user), audit), 'تایید پرداخت لغو شد')
+  }
+
   // ---------------------------------------------------------------- drivers
 
   @Get('order-drivers')

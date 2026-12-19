@@ -154,6 +154,9 @@ export class OrdersService {
     const customerId = queryString(rawQuery, 'customerId')
     if (customerId && !scopeCustomerId) and.push({ customerId })
 
+    const driverId = queryString(rawQuery, 'driverId')
+    if (driverId) and.push({ drivers: { some: { driverId } } })
+
     const statuses = (queryString(rawQuery, 'status') ?? '')
       .split(',')
       .filter((s): s is OrderStatus => (ALL_STATUSES as string[]).includes(s))
@@ -731,7 +734,11 @@ export class OrdersService {
   async reviewPayment(paymentId: string, approve: boolean, note: string | null, actor: Actor, audit: AuditFn) {
     const payment = await this.prisma.payment.findUnique({ where: { id: paymentId }, include: { order: true } })
     if (!payment) throw new ApiException(404, 'پرداخت یافت نشد')
-    if (payment.status !== 'PENDING') throw new ApiException(409, 'این پرداخت قبلاً بررسی شده است')
+    const revoking = !approve && payment.status === 'APPROVED'
+    if (payment.status !== 'PENDING' && !revoking) throw new ApiException(409, 'این پرداخت قبلاً بررسی شده است')
+    if (revoking && ['CANCELED', 'COMPLETED'].includes(payment.order.status)) {
+      throw new ApiException(409, 'پس از تکمیل یا لغو سفارش امکان لغو تایید پرداخت وجود ندارد')
+    }
     if (!approve && !note) throw ApiException.validation({ note: 'علت عدم تایید را وارد کنید' })
 
     const notices: Notice[] = []
@@ -745,15 +752,24 @@ export class OrdersService {
           reviewNote: note,
         },
       })
+      if (revoking && payment.method === 'CREDIT') {
+        await tx.ledgerEntry.deleteMany({ where: { paymentId, reason: 'CREDIT_USED' } })
+      }
       const amount = payment.amount.toNumber()
-      await this.addEvent(tx, payment.orderId, `پرداخت ${rial(amount)} ${approve ? 'تایید شد' : 'تایید نشد'}`, actor, {
-        note,
-      })
+      await this.addEvent(
+        tx,
+        payment.orderId,
+        revoking ? `تایید پرداخت ${rial(amount)} لغو شد` : `پرداخت ${rial(amount)} ${approve ? 'تایید شد' : 'تایید نشد'}`,
+        actor,
+        { note },
+      )
       if (!approve) notices.push({ event: 'PAYMENT_REJECTED', vars: { amount, note } })
       await this.afterPaymentChange(tx, payment.orderId, actor, notices, { approvedAmount: approve ? amount : undefined })
     })
     audit({
-      summary: `${approve ? 'تایید' : 'عدم تایید'} پرداخت ${rial(payment.amount.toNumber())} سفارش شماره ${payment.order.number}`,
+      summary: revoking
+        ? `لغو تایید پرداخت ${rial(payment.amount.toNumber())} سفارش شماره ${payment.order.number}`
+        : `${approve ? 'تایید' : 'عدم تایید'} پرداخت ${rial(payment.amount.toNumber())} سفارش شماره ${payment.order.number}`,
       entityId: payment.orderId,
     })
     await this.flush(payment.orderId, notices)
@@ -856,6 +872,20 @@ export class OrdersService {
           event: 'PAYMENT_APPROVED',
           vars: { amount: options.approvedAmount, remaining: Math.max(0, payable - approved) },
         })
+      }
+      return
+    }
+
+    // A previously approved prepayment was revoked: pull the order back before loading continues unpaid.
+    if (['REMITTANCE_ISSUED', 'LOADING'].includes(order.status)) {
+      const payable = order.payableAmount.toNumber()
+      if (approved < payable) {
+        const next: OrderStatus = pending > 0 ? 'PAYMENT_REVIEW' : 'AWAITING_PAYMENT'
+        await tx.order.update({
+          where: { id: orderId },
+          data: { status: next, remittanceNumber: null, remittanceIssuedAt: null },
+        })
+        await this.addEvent(tx, orderId, ORDER_STATUS_TITLES[next], actor, { status: next })
       }
       return
     }

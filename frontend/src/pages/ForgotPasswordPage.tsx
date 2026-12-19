@@ -5,7 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { motion } from 'framer-motion'
 import { toast } from 'sonner'
-import { ArrowRight, KeyRound, Lock, MessageSquareText, Smartphone } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, KeyRound, Lock, MessageSquareText, Smartphone } from 'lucide-react'
 import { getErrorMessage } from '@/api/client'
 import { authApi } from '@/api/services'
 import { BrandLogo } from '@/components/layout/Brand'
@@ -46,6 +46,8 @@ export default function ForgotPasswordPage() {
   const [cooldown, setCooldown] = useState(0)
   const [resending, setResending] = useState(false)
   const [devCode, setDevCode] = useState<string | null>(null)
+  const [showPassword, setShowPassword] = useState(false)
+  const [showConfirm, setShowConfirm] = useState(false)
 
   const requestForm = useForm<RequestValues>({ resolver: zodResolver(requestSchema), defaultValues: { username: '' } })
   const resetForm = useForm<ResetValues>({
@@ -158,19 +160,39 @@ export default function ForgotPasswordPage() {
             />
             <Input
               label="رمز عبور جدید"
-              type="password"
+              type={showPassword ? 'text' : 'password'}
               autoComplete="new-password"
               hint={PASSWORD_HINT}
               startIcon={<Lock className="size-[18px]" />}
+              endAdornment={
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'پنهان کردن رمز عبور' : 'نمایش رمز عبور'}
+                  className="flex size-8 items-center justify-center rounded-lg text-muted transition hover:bg-primary-soft hover:text-primary"
+                >
+                  {showPassword ? <EyeOff className="size-[18px]" /> : <Eye className="size-[18px]" />}
+                </button>
+              }
               error={resetForm.formState.errors.password?.message}
               {...ltr}
               {...resetForm.register('password')}
             />
             <Input
               label="تکرار رمز عبور جدید"
-              type="password"
+              type={showConfirm ? 'text' : 'password'}
               autoComplete="new-password"
               startIcon={<Lock className="size-[18px]" />}
+              endAdornment={
+                <button
+                  type="button"
+                  onClick={() => setShowConfirm((v) => !v)}
+                  aria-label={showConfirm ? 'پنهان کردن رمز عبور' : 'نمایش رمز عبور'}
+                  className="flex size-8 items-center justify-center rounded-lg text-muted transition hover:bg-primary-soft hover:text-primary"
+                >
+                  {showConfirm ? <EyeOff className="size-[18px]" /> : <Eye className="size-[18px]" />}
+                </button>
+              }
               error={resetForm.formState.errors.confirm?.message}
               {...ltr}
               {...resetForm.register('confirm')}

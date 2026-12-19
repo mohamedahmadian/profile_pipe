@@ -2,18 +2,20 @@ import { useEffect, useRef, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import { toast } from 'sonner'
 import { Camera, Eye, EyeOff, KeyRound, Save, UserCog } from 'lucide-react'
 import { getErrorMessage } from '@/api/client'
-import { profileApi } from '@/api/services'
+import { portalApi, profileApi } from '@/api/services'
 import { Button } from '@/components/ui/Button'
 import { Avatar, Card, CardHeader } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Feedback'
 import { Input } from '@/components/ui/Field'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { useAuth } from '@/context/AuthContext'
+import { useIsBuyer } from '@/hooks/useIsBuyer'
+import { queryKeys } from '@/hooks/queries'
 import { formatJalaliDate } from '@/lib/date'
 import { applyServerErrors } from '@/lib/forms'
 import { assetUrl, cn } from '@/lib/utils'
@@ -37,7 +39,13 @@ type PasswordValues = z.infer<typeof passwordSchema>
 
 function ProfileForm() {
   const { user, setUser } = useAuth()
+  const isBuyer = useIsBuyer()
   const fileRef = useRef<HTMLInputElement>(null)
+  const customer = useQuery({
+    queryKey: [...queryKeys.portal, 'me'],
+    queryFn: portalApi.me,
+    enabled: isBuyer,
+  })
 
   const {
     register,
@@ -101,9 +109,6 @@ function ProfileForm() {
           <input ref={fileRef} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-label="انتخاب تصویر پروفایل" onChange={(e) => onAvatar(e.target.files?.[0])} />
         </div>
         <h2 className="mt-4 text-lg font-extrabold text-fg">{user.fullName}</h2>
-        <p dir="ltr" className="text-sm text-muted">
-          @{user.username}
-        </p>
         <div className="mt-3 flex flex-wrap justify-center gap-1.5">
           {user.roles.map((r) => (
             <Badge key={r.id} tone={r.name === 'admin' ? 'warning' : 'primary'}>
@@ -111,6 +116,42 @@ function ProfileForm() {
             </Badge>
           ))}
         </div>
+        <dl className="mt-4 space-y-2 text-start text-[13px]">
+          {user.email && (
+            <div className="flex items-start justify-between gap-3">
+              <dt className="text-muted">ایمیل</dt>
+              <dd dir="ltr" className="font-medium text-fg">{user.email}</dd>
+            </div>
+          )}
+          {user.phone && (
+            <div className="flex items-start justify-between gap-3">
+              <dt className="text-muted">شماره تماس</dt>
+              <dd dir="ltr" className="font-medium text-fg">{user.phone}</dd>
+            </div>
+          )}
+          {isBuyer && (
+            <>
+              <div className="flex items-start justify-between gap-3">
+                <dt className="text-muted">کد ملی</dt>
+                <dd dir="ltr" className="font-medium text-fg">{customer.data?.nationalId || '—'}</dd>
+              </div>
+              <div className="flex items-start justify-between gap-3">
+                <dt className="text-muted">کد پستی</dt>
+                <dd dir="ltr" className="font-medium text-fg">{customer.data?.postalCode || '—'}</dd>
+              </div>
+              <div className="flex items-start justify-between gap-3">
+                <dt className="shrink-0 text-muted">نشانی</dt>
+                <dd className="font-medium text-fg">{customer.data?.address || '—'}</dd>
+              </div>
+              {customer.data?.economicCode && (
+                <div className="flex items-start justify-between gap-3">
+                  <dt className="text-muted">کد اقتصادی</dt>
+                  <dd dir="ltr" className="font-medium text-fg">{customer.data.economicCode}</dd>
+                </div>
+              )}
+            </>
+          )}
+        </dl>
         <p className="mt-4 text-xs text-muted">عضویت از {formatJalaliDate(user.createdAt)}</p>
       </Card>
 
@@ -133,7 +174,9 @@ function ProfileForm() {
 }
 
 function PasswordForm() {
-  const [show, setShow] = useState(false)
+  const [showCurrent, setShowCurrent] = useState(false)
+  const [showNew, setShowNew] = useState(false)
+  const [showConfirm, setShowConfirm] = useState(false)
   const {
     register,
     handleSubmit,
@@ -157,14 +200,14 @@ function PasswordForm() {
     },
   })
 
-  const toggle = (
+  const toggle = (shown: boolean, setShown: (fn: (v: boolean) => boolean) => void) => (
     <button
       type="button"
-      onClick={() => setShow((v) => !v)}
-      aria-label={show ? 'پنهان کردن رمز عبور' : 'نمایش رمز عبور'}
+      onClick={() => setShown((v) => !v)}
+      aria-label={shown ? 'پنهان کردن رمز عبور' : 'نمایش رمز عبور'}
       className="flex size-8 items-center justify-center rounded-lg text-muted hover:bg-primary-soft hover:text-primary"
     >
-      {show ? <EyeOff className="size-[18px]" /> : <Eye className="size-[18px]" />}
+      {shown ? <EyeOff className="size-[18px]" /> : <Eye className="size-[18px]" />}
     </button>
   )
 
@@ -172,9 +215,9 @@ function PasswordForm() {
     <Card className="mx-auto max-w-2xl">
       <CardHeader title="تغییر رمز عبور" description="برای امنیت بیشتر از رمز عبور قوی و منحصربه‌فرد استفاده کنید" icon={<KeyRound className="size-5" />} />
       <form noValidate onSubmit={handleSubmit((v) => mutation.mutate(v))} className="space-y-4 p-5">
-        <Input label="رمز عبور فعلی" required type={show ? 'text' : 'password'} dir="ltr" className="text-start" autoComplete="current-password" endAdornment={toggle} error={errors.currentPassword?.message} {...register('currentPassword')} />
-        <Input label="رمز عبور جدید" required type={show ? 'text' : 'password'} dir="ltr" className="text-start" autoComplete="new-password" hint={PASSWORD_HINT} error={errors.newPassword?.message} {...register('newPassword')} />
-        <Input label="تکرار رمز عبور جدید" required type={show ? 'text' : 'password'} dir="ltr" className="text-start" autoComplete="new-password" error={errors.confirmPassword?.message} {...register('confirmPassword')} />
+        <Input label="رمز عبور فعلی" required type={showCurrent ? 'text' : 'password'} dir="ltr" className="text-start" autoComplete="current-password" endAdornment={toggle(showCurrent, setShowCurrent)} error={errors.currentPassword?.message} {...register('currentPassword')} />
+        <Input label="رمز عبور جدید" required type={showNew ? 'text' : 'password'} dir="ltr" className="text-start" autoComplete="new-password" hint={PASSWORD_HINT} endAdornment={toggle(showNew, setShowNew)} error={errors.newPassword?.message} {...register('newPassword')} />
+        <Input label="تکرار رمز عبور جدید" required type={showConfirm ? 'text' : 'password'} dir="ltr" className="text-start" autoComplete="new-password" endAdornment={toggle(showConfirm, setShowConfirm)} error={errors.confirmPassword?.message} {...register('confirmPassword')} />
         <div className="flex justify-end pt-2">
           <Button type="submit" icon={<Save className="size-4" />} loading={mutation.isPending}>
             تغییر رمز عبور

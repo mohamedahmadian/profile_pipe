@@ -5,6 +5,7 @@ import type {
   AuditLogRecord,
   CityRecord,
   CountryRecord,
+  VehicleTypeRecord,
   CustomerRecord,
   CustomersReport,
   DriversReport,
@@ -26,8 +27,13 @@ import type {
   OrderListRecord,
   PaymentQueueRecord,
   PortalDashboard,
+  PortalDriverReport,
+  PortalOrderReport,
+  PortalPaymentReport,
   PortalMe,
+  PortalPaymentRecord,
   PortalProduct,
+  PortalProductGroup,
   PriceHistory,
   QueueCounts,
   SalesInfo,
@@ -85,12 +91,18 @@ export interface CityPayload {
   isActive: boolean
 }
 
+export interface VehicleTypePayload {
+  name: string
+  isDefault: boolean
+  isActive: boolean
+}
+
 export interface RegisterPayload {
   type: 'REAL' | 'LEGAL'
   name: string
   phone: string
   password: string
-  code: string
+  code?: string
 }
 
 export const authApi = {
@@ -165,6 +177,11 @@ export const provincesApi = {
 }
 
 export const citiesApi = createCrudApi<CityRecord, CityPayload, { provinceId?: string }>('/cities')
+
+export const vehicleTypesApi = {
+  ...createCrudApi<VehicleTypeRecord, VehicleTypePayload>('/vehicle-types'),
+  list: () => unwrap<VehicleTypeRecord[]>(http.get('/vehicle-types')),
+}
 
 export interface SmsSettingsPayload {
   enabled: boolean
@@ -256,9 +273,11 @@ export const productGroupsApi = {
 }
 
 export const productsApi = {
-  ...createCrudApi<ProductRecord, ProductPayload, { groupId?: string }>('/products'),
+  ...createCrudApi<ProductRecord, ProductPayload, { groupId?: string; activeOnly?: boolean }>('/products'),
   /** Every product with its current price (pickers). */
   list: () => unwrap<ProductRecord[]>(http.get('/products')),
+  /** Active products for the given ids (order wizard cart / edit). */
+  byIds: (ids: string[]) => unwrap<ProductRecord[]>(http.get('/products', { params: { ids: ids.join(','), activeOnly: true } })),
 }
 
 export const customersApi = {
@@ -326,7 +345,7 @@ export interface SalesSettingsPayload {
 /** Order actions shared by the staff screens (`/orders`) and the buyer panel (`/portal/orders`). */
 function orderActions(base: string) {
   return {
-    page: (params: PageParams & { status?: string; group?: string; customerId?: string; from?: string; to?: string; minAmount?: string; maxAmount?: string }) =>
+    page: (params: PageParams & { status?: string; group?: string; customerId?: string; driverId?: string; from?: string; to?: string; minAmount?: string; maxAmount?: string }) =>
       unwrap<Paged<OrderListRecord>>(http.get(base, { params })),
     get: (id: string) => unwrap<OrderDetail>(http.get(`${base}/${id}`)),
     create: (body: CreateOrderPayload) => unwrap<OrderDetail>(http.post(base, body)),
@@ -380,6 +399,7 @@ export const ordersApi = {
   updateRemittance: (id: string, number: string) => unwrap<OrderDetail>(http.put(`/orders/${id}/remittance`, { number })),
   approvePayment: (paymentId: string, note?: string) => unwrap<OrderDetail>(http.post(`/payments/${paymentId}/approve`, { note })),
   rejectPayment: (paymentId: string, note: string) => unwrap<OrderDetail>(http.post(`/payments/${paymentId}/reject`, { note })),
+  revokePayment: (paymentId: string, note: string) => unwrap<OrderDetail>(http.post(`/payments/${paymentId}/revoke`, { note })),
   /** Staff: search the saved drivers of all customers. */
   savedDrivers: (search?: string) => unwrap<SavedDriver[]>(http.get('/drivers', { params: { search: search || undefined } })),
   approveDriver: (id: string, note?: string) => unwrap<OrderDetail>(http.post(`/order-drivers/${id}/approve`, { note })),
@@ -427,9 +447,21 @@ export const portalApi = {
   dashboard: () => unwrap<PortalDashboard>(http.get('/portal/dashboard')),
   ledger: () => unwrap<LedgerData>(http.get('/portal/ledger')),
   products: () => unwrap<PortalProduct[]>(http.get('/portal/products')),
+  productsPage: (params: PageParams & { groupId?: string }) => unwrap<Paged<PortalProduct>>(http.get('/portal/products', { params })),
+  productsByIds: (ids: string[]) => unwrap<PortalProduct[]>(http.get('/portal/products', { params: { ids: ids.join(',') } })),
+  productGroups: () => unwrap<PortalProductGroup[]>(http.get('/portal/product-groups')),
   history: (productId: string, params: { days?: number }) =>
     unwrap<PriceHistory>(http.get(`/portal/products/${productId}/history`, { params })),
+  paymentsPage: (params: PageParams & { status?: string; method?: string; invoiceNumber?: string; from?: string; to?: string }) =>
+    unwrap<Paged<PortalPaymentRecord>>(http.get('/portal/payments', { params })),
+  driverReports: (params: { from?: string; to?: string }) => unwrap<PortalDriverReport>(http.get('/portal/driver-reports', { params })),
+  orderReports: (params: { from?: string; to?: string; status?: string; productId?: string; groupId?: string }) =>
+    unwrap<PortalOrderReport>(http.get('/portal/order-reports', { params })),
+  paymentReports: (params: { from?: string; to?: string; status?: string; method?: string }) =>
+    unwrap<PortalPaymentReport>(http.get('/portal/payment-reports', { params })),
   drivers: () => unwrap<SavedDriver[]>(http.get('/portal/drivers')),
+  driver: (id: string) => unwrap<SavedDriver>(http.get(`/portal/drivers/${id}`)),
+  driverOrders: (id: string, params: PageParams) => unwrap<Paged<OrderListRecord>>(http.get(`/portal/drivers/${id}/orders`, { params })),
   createDriver: (body: DriverPayload) => unwrap<SavedDriver>(http.post('/portal/drivers', body)),
   updateDriver: (id: string, body: DriverPayload) => unwrap<SavedDriver>(http.put(`/portal/drivers/${id}`, body)),
   removeDriver: (id: string) => unwrap<null>(http.delete(`/portal/drivers/${id}`)),

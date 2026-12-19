@@ -1,4 +1,4 @@
-import { IsIn } from 'class-validator'
+import { IsIn, IsOptional } from 'class-validator'
 import { CUSTOMER_TYPES, type CustomerTypeValue } from '../../customers/dto/customer.dto'
 import { MobileField, PasswordRules, RequiredText } from '../../common/validation/decorators'
 import { ResetCode } from './password-reset.dto'
@@ -21,6 +21,7 @@ export class RegisterDto {
   @PasswordRules()
   password!: string
 
+  @IsOptional()
   @ResetCode()
-  code!: string
+  code?: string
 }

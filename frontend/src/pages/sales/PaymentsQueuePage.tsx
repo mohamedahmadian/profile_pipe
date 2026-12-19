@@ -36,6 +36,7 @@ export default function PaymentsQueuePage() {
   const [status, setStatus] = useState('PENDING')
   const [approving, setApproving] = useState<PaymentQueueRecord | null>(null)
   const [rejecting, setRejecting] = useState<PaymentQueueRecord | null>(null)
+  const [revoking, setRevoking] = useState<PaymentQueueRecord | null>(null)
   const canReview = can('payments.review')
 
   const { rows, query, server } = usePagedTable<PaymentQueueRecord>({
@@ -65,6 +66,15 @@ export default function PaymentsQueuePage() {
     onSuccess: () => {
       toast.success('پرداخت رد شد و به خریدار اطلاع داده شد')
       setRejecting(null)
+      refresh()
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  })
+  const revoke = useMutation({
+    mutationFn: ({ payment, note }: { payment: PaymentQueueRecord; note: string }) => ordersApi.revokePayment(payment.id, note),
+    onSuccess: () => {
+      toast.success('تایید پرداخت لغو شد')
+      setRevoking(null)
       refresh()
     },
     onError: (error) => toast.error(getErrorMessage(error)),
@@ -149,6 +159,12 @@ export default function PaymentsQueuePage() {
                 رد
               </Button>
             </div>
+          ) : canReview && p.status === 'APPROVED' ? (
+            <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+              <Button size="sm" variant="dangerSoft" icon={<X className="size-3.5" />} onClick={() => setRevoking(p)}>
+                لغو تایید
+              </Button>
+            </div>
           ) : null
         }
       />
@@ -179,6 +195,18 @@ export default function PaymentsQueuePage() {
         loading={reject.isPending}
         onClose={() => setRejecting(null)}
         onConfirm={(note) => rejecting && reject.mutate({ payment: rejecting, note })}
+      />
+      <ReasonModal
+        open={Boolean(revoking)}
+        title="لغو تایید پرداخت"
+        description={revoking ? `سفارش #${formatNumber(revoking.orderNumber)} · ${formatRial(revoking.amount)}` : undefined}
+        label="علت لغو تایید (برای خریدار پیامک می‌شود)"
+        required
+        danger
+        confirmLabel="لغو تایید پرداخت"
+        loading={revoke.isPending}
+        onClose={() => setRevoking(null)}
+        onConfirm={(note) => revoking && revoke.mutate({ payment: revoking, note })}
       />
     </>
   )
